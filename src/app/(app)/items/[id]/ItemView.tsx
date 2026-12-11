@@ -134,8 +134,8 @@ function Photos({ item }: { item: Item }) {
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-ink">Photos</h2>
         <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
-          <button className={`rounded-md px-3 py-1 ${!showOriginal ? "bg-white shadow-sm" : ""}`} onClick={() => setShowOriginal(false)}>Enhanced</button>
-          <button className={`rounded-md px-3 py-1 ${showOriginal ? "bg-white shadow-sm" : ""}`} onClick={() => setShowOriginal(true)}>Original</button>
+          <button className={`rounded-md px-3 py-1 ${!showOriginal ? "bg-surface shadow-sm" : ""}`} onClick={() => setShowOriginal(false)}>Enhanced</button>
+          <button className={`rounded-md px-3 py-1 ${showOriginal ? "bg-surface shadow-sm" : ""}`} onClick={() => setShowOriginal(true)}>Original</button>
         </div>
       </div>
       <div className="flex gap-3 overflow-x-auto pb-2">

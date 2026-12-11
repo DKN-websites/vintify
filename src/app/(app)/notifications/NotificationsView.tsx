@@ -34,9 +34,9 @@ export default function NotificationsView({ initial }: { initial: Notification[]
   return (
     <div className="space-y-6">
       <PageHeader title="Notifications" subtitle="New deals, sales that need delisting elsewhere, and listings due a refresh." actions={unread > 0 && <button onClick={readAll} className="btn-ghost"><CheckCheck className="h-4 w-4" /> Mark all read</button>} />
-      <div className="flex gap-1 rounded-xl border border-zinc-200 bg-white p-1 shadow-soft sm:w-fit">
+      <div className="flex gap-1 rounded-xl border border-zinc-200 bg-surface p-1 shadow-soft sm:w-fit">
         {(["all", "unread"] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize ${tab === t ? "bg-ink text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>{t}{t === "unread" && unread ? ` · ${unread}` : ""}</button>
+          <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize ${tab === t ? "bg-brand-600 text-white shadow-soft" : "text-zinc-600 hover:bg-zinc-100"}`}>{t}{t === "unread" && unread ? ` · ${unread}` : ""}</button>
         ))}
       </div>
       {shown.length === 0 ? (

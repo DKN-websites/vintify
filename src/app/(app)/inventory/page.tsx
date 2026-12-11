@@ -17,10 +17,10 @@ async function InventoryInner({ searchParams }: { searchParams: Promise<{ status
   return (
     <div className="space-y-6">
       <PageHeader title="Inventory" subtitle="Every item you own, where it's listed, and what it's worth." actions={<Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link>} />
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-soft sm:w-fit">
+      <div className="flex gap-1 overflow-x-auto rounded-xl border border-zinc-200 bg-surface p-1 shadow-soft sm:w-fit">
         {FILTERS.map((f) => (
-          <Link key={f} href={f === "all" ? "/inventory" : `/inventory?status=${f}`} className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize whitespace-nowrap ${status === f ? "bg-ink text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>
-            {f} <span className={status === f ? "text-zinc-300" : "text-zinc-400"}>{count(f)}</span>
+          <Link key={f} href={f === "all" ? "/inventory" : `/inventory?status=${f}`} className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize whitespace-nowrap ${status === f ? "bg-brand-600 text-white shadow-soft" : "text-zinc-600 hover:bg-zinc-100"}`}>
+            {f} <span className={status === f ? "text-white/75" : "text-zinc-400"}>{count(f)}</span>
           </Link>
         ))}
       </div>

@@ -7,7 +7,7 @@ export const metadata = { title: "Sign in" };
 
 export default function Login() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-gradient-to-b from-brand-50/60 to-white px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-gradient-to-b from-brand-50/60 to-surface px-4">
       <Link href="/"><Logo /></Link>
       <Suspense><AuthForm mode="login" /></Suspense>
     </div>

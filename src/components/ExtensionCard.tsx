@@ -22,7 +22,10 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
     setKey(""); setBusy(false);
   }
   const copy = (what: string, text: string) => { navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 1500); };
-  const address = appUrl || (typeof window !== "undefined" ? window.location.origin : "");
+  // Read the page's own address after mount so the server and browser render the same text.
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+  const address = appUrl || origin;
 
   return (
     <section className="card p-6">

@@ -3,7 +3,7 @@ import { Logo } from "./Logo";
 
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-surface">
       <header className="mx-auto max-w-3xl px-4 py-5 sm:px-6"><Link href="/"><Logo /></Link></header>
       <main className="mx-auto max-w-3xl px-4 pb-24 sm:px-6">
         <h1 className="text-3xl font-semibold tracking-tight text-ink">{title}</h1>

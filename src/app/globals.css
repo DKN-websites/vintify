@@ -1,31 +1,113 @@
 @import "tailwindcss";
 
+/* Dark mode follows a `dark` class on <html> (set by ThemeScript / ThemeToggle). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-50: #ecfdf5;
   --color-brand-100: #d1fae5;
   --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
   --color-brand-500: #10b981;
   --color-brand-600: #059669;
   --color-brand-700: #047857;
   --color-brand-800: #065f46;
   --color-brand-900: #064e3b;
   --color-ink: #0b1215;
+  /* Cards, inputs and panels. White in light mode, deep slate in dark mode. */
+  --color-surface: #ffffff;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --shadow-soft: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
   --shadow-lift: 0 12px 32px -12px rgb(16 24 40 / 0.18);
 }
 
-@utility card { @apply rounded-2xl border border-zinc-200/80 bg-white shadow-soft; }
+/*
+ * Dark theme: rather than adding dark: variants to every class, the colour scale itself flips.
+ * zinc runs light→dark instead of dark→light, tints (50/100/200) become deep washes and
+ * the strong text shades (600–800) become bright, so every existing class keeps working.
+ */
+.dark {
+  color-scheme: dark;
+  --color-surface: #131b20;
+  --color-ink: #2a3843;
+  --color-zinc-50: #0b1115;
+  --color-zinc-100: #1b252c;
+  --color-zinc-200: #26323a;
+  --color-zinc-300: #384650;
+  --color-zinc-400: #6c7b86;
+  --color-zinc-500: #93a1ab;
+  --color-zinc-600: #b1bcc4;
+  --color-zinc-700: #cbd3d9;
+  --color-zinc-800: #e1e6ea;
+  --color-zinc-900: #eef2f4;
+
+  --color-brand-50: #0c2a21;
+  --color-brand-100: #0f3a2c;
+  --color-brand-200: #17533f;
+  --color-brand-700: #4ade9b;
+  --color-brand-800: #86efc0;
+
+  --color-red-50: #2d1416;
+  --color-red-100: #3d1a1d;
+  --color-red-200: #5c2328;
+  --color-red-300: #7a2c32;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+
+  --color-amber-50: #2b210c;
+  --color-amber-200: #5a4413;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+
+  --color-violet-50: #221a3d;
+  --color-violet-200: #3d2f6b;
+  --color-violet-300: #54429a;
+  --color-violet-700: #c4b5fd;
+
+  --color-sky-50: #0e2433;
+  --color-sky-200: #173d57;
+  --color-sky-700: #7dd3fc;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+}
+/* `text-ink` is the main heading colour; in dark mode it must be light while `bg-ink` stays a dark chip. */
+.dark .text-ink { color: var(--color-zinc-900); }
+.dark .text-brand-600 { color: var(--color-brand-400); }
+
+@utility card { @apply rounded-2xl border border-zinc-200/80 bg-surface shadow-soft; }
 @utility btn { @apply inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50; }
-@utility btn-primary { @apply btn bg-brand-600 text-white shadow-soft hover:bg-brand-700; }
-@utility btn-dark { @apply btn bg-ink text-white hover:bg-zinc-800; }
-@utility btn-ghost { @apply btn border border-zinc-200 bg-white text-zinc-800 shadow-soft hover:bg-zinc-50; }
+@utility btn-primary { @apply btn bg-gradient-to-br from-brand-500 to-teal-600 text-white shadow-soft hover:from-brand-600 hover:to-teal-700; }
+@utility btn-dark { @apply btn bg-ink text-white hover:opacity-90; }
+@utility btn-ghost { @apply btn border border-zinc-200 bg-surface text-zinc-800 shadow-soft hover:bg-zinc-50; }
 @utility btn-sm { @apply h-8 rounded-lg px-3 text-xs; }
-@utility input { @apply h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 shadow-soft placeholder:text-zinc-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none; }
+@utility input { @apply h-10 w-full rounded-xl border border-zinc-200 bg-surface px-3 text-sm text-zinc-900 shadow-soft placeholder:text-zinc-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none; }
 @utility label { @apply text-xs font-medium text-zinc-500; }
 @utility badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap; }
 
 textarea.input { @apply h-auto py-2; }
 select.input { @apply pr-8; }
-body { @apply bg-zinc-50 text-zinc-900 antialiased; font-feature-settings: "cv11", "ss01"; }
+body {
+  @apply bg-zinc-50 text-zinc-900 antialiased;
+  font-feature-settings: "cv11", "ss01";
+  /* A soft wash of colour behind the app; stays put while content scrolls. */
+  background-image:
+    radial-gradient(60rem 30rem at 100% -10%, rgb(16 185 129 / 0.09), transparent 60%),
+    radial-gradient(50rem 28rem at -10% 0%, rgb(139 92 246 / 0.07), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 110%, rgb(14 165 233 / 0.06), transparent 60%);
+  background-attachment: fixed;
+}
+.dark body {
+  background-image:
+    radial-gradient(60rem 30rem at 100% -10%, rgb(16 185 129 / 0.12), transparent 60%),
+    radial-gradient(50rem 28rem at -10% 0%, rgb(139 92 246 / 0.1), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 110%, rgb(14 165 233 / 0.08), transparent 60%);
+}
 h1, h2, h3 { @apply tracking-tight; }
+/* Phones: stop iOS zooming into inputs (it zooms below 16px) and keep tap targets comfortable. */
+@media (max-width: 640px) {
+  .input, input, select, textarea { font-size: 16px; }
+}
+html { -webkit-tap-highlight-color: transparent; }

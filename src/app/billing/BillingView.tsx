@@ -100,7 +100,7 @@ export default function BillingView(p: Props) {
             p.current === id ? (
               <button className={`btn h-11 w-full ${id === "pro" ? "bg-white/10 text-white" : "bg-zinc-100 text-zinc-500"}`} disabled>Current plan</button>
             ) : (
-              <button className={`btn h-11 w-full ${id === "pro" ? "bg-brand-500 text-white hover:bg-brand-400" : "btn-dark"}`} onClick={() => choose(id)} disabled={!!busy || p.payments === "off"}>
+              <button className={`btn h-11 w-full ${id === "pro" ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:opacity-90" : "btn-dark"}`} onClick={() => choose(id)} disabled={!!busy || p.payments === "off"}>
                 {busy === id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {p.current ? (id === "pro" ? "Upgrade to Pro" : "Switch to Base") : `Choose ${PLANS[id].name}`}
               </button>

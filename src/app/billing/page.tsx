@@ -12,7 +12,7 @@ export const metadata = { title: "Plan and billing" };
 export default async function Billing() {
   const { user, plan } = await pageUser({ plan: false });
   return (
-    <div className="min-h-screen bg-gradient-to-b from-brand-50/50 to-white">
+    <div className="min-h-screen bg-gradient-to-b from-brand-50/50 to-surface">
       <header className="mx-auto flex max-w-4xl items-center justify-between px-4 py-5 sm:px-6">
         <Link href="/"><Logo /></Link>
         {plan && <Link href="/dashboard" className="btn-ghost btn-sm"><ArrowLeft className="h-4 w-4" /> Back to app</Link>}

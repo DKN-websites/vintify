@@ -13,7 +13,7 @@ export function ItemCard({ item: i }: { item: Item }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/api/files/${p.enhanced_file ?? p.original_file}`} alt="" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
         )}
-        <span className={`badge absolute top-3 left-3 bg-white/95 shadow-soft ${STATUS_BADGE[i.status]}`}>{i.status}</span>
+        <span className={`badge absolute top-3 left-3 bg-surface/95 shadow-soft ${STATUS_BADGE[i.status]}`}>{i.status}</span>
         {delist && <span className="badge absolute top-3 right-3 bg-red-600 text-white">Delist now</span>}
       </div>
       <div className="p-4">

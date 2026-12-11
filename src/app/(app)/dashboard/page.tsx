@@ -49,7 +49,7 @@ function DashboardInner() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Stock value" value={`£${value.toLocaleString()}`} hint={`${unsold.length} items at suggested prices`} icon={Coins} tone="brand" />
-        <StatCard label="Live listings" value={String(live.length)} hint={`${items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0)} across all platforms`} icon={Tag} />
+        <StatCard label="Live listings" value={String(live.length)} hint={`${items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0)} across all platforms`} icon={Tag} tone="sky" />
         <StatCard label="Sold" value={`£${revenue.toLocaleString()}`} hint={`${sold.length} items`} icon={PackageCheck} tone="violet" />
         <StatCard label="Deal profit found" value={`£${Math.round(potential).toLocaleString()}`} hint={`${activeDeals.length} open deals · ${watches.length} searches`} icon={Radar} tone="amber" />
       </div>
