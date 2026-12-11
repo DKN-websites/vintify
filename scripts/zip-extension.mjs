@@ -18,7 +18,7 @@ const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ 
 const parts = [], central = [];
 let offset = 0;
 for (const f of files) {
-  const name = Buffer.from("vintify-extension/" + path.relative(SRC, f).split(path.sep).join("/"));
+  const name = Buffer.from(path.relative(SRC, f).split(path.sep).join("/"));
   const data = fs.readFileSync(f), comp = zlib.deflateRawSync(data), crc = crc32(data);
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0, 6); local.writeUInt16LE(8, 8);

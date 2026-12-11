@@ -44,7 +44,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
 
       <ol className="mt-4 list-decimal space-y-1 pl-9 text-sm text-zinc-600">
         <li>Download and unzip it.</li>
-        <li>In Chrome, open <code className="rounded bg-zinc-100 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped folder.</li>
+        <li>In Chrome, open <code className="rounded bg-zinc-100 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped <b>vintify-extension</b> folder (the one with <code className="rounded bg-zinc-100 px-1">manifest.json</code> inside).</li>
         <li>Click the Vintify icon, then paste your address and the key below.</li>
       </ol>
 
