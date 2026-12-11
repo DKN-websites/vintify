@@ -23,7 +23,7 @@ Without keys every step still works with placeholder data, and the header shows 
 |---|---|---|
 | App | Next.js 15 (App Router) + TypeScript + Tailwind | One codebase for UI and API routes; easy to deploy (Vercel, Fly, any Node host) |
 | Data | SQLite (better-sqlite3), photos on disk in `data/` | Zero setup for one seller. Swap to Postgres + S3 when adding accounts |
-| Vision + writing | Claude (`claude-opus-5-5`) with structured outputs | Reads labels, sizes and flaws from photos; returns typed JSON |
+| Vision + writing | Claude (`claude-opus-5-5` reads photos, `claude-sonnet-5-5` writes listings) with structured outputs | Reads labels, sizes and flaws from photos; returns typed JSON |
 | Photos | sharp | Fast local processing, no third-party upload |
 | Pricing | eBay Browse API (official) | Only major platform with a public search API |
 
