@@ -1,0 +1,22 @@
+import { NextResponse } from "next/server";
+import { writeListings } from "@/lib/ai";
+import { getItem, updateItem } from "@/lib/items";
+import { PLATFORMS, type Platform } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const item = getItem((await params).id);
+  if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
+  const body = await req.json().catch(() => ({}));
+  const platforms = (Array.isArray(body.platforms) ? body.platforms : PLATFORMS).filter((p: string): p is Platform =>
+    (PLATFORMS as readonly string[]).includes(p)
+  );
+  try {
+    const listings = await writeListings(item.attributes, item.pricing, platforms);
+    return NextResponse.json(updateItem(item.id, { listings, status: item.status === "draft" ? "ready" : item.status }));
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
+}

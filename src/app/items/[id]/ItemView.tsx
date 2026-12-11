@@ -1,0 +1,351 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Item } from "@/lib/items";
+import { PLATFORM_RULES } from "@/lib/platforms";
+import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
+
+const CONDITIONS: Condition[] = ["new_with_tags", "new_without_tags", "very_good", "good", "satisfactory"];
+const pretty = (s: string) => s.replace(/_/g, " ");
+
+async function call(url: string, init?: RequestInit): Promise<Item> {
+  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
+  const j = await res.json();
+  if (!res.ok) throw new Error(j.error || "Request failed");
+  return j;
+}
+
+export default function ItemView({ initial, auto }: { initial: Item; auto: boolean }) {
+  const router = useRouter();
+  const [item, setItem] = useState(initial);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [platforms, setPlatforms] = useState<Platform[]>([...PLATFORMS]);
+  const ran = useRef(false);
+
+  const run = useCallback(async (label: string, fn: () => Promise<Item>) => {
+    setStep(label);
+    setError("");
+    try {
+      const next = await fn();
+      setItem(next);
+      return next;
+    } catch (e) {
+      setError((e as Error).message);
+      throw e;
+    } finally {
+      setStep(null);
+    }
+  }, []);
+
+  const identify = () => run("Identifying the item…", () => call(`/api/items/${item.id}/identify`, { method: "POST" }));
+  const price = () => run("Checking prices across platforms…", () => call(`/api/items/${item.id}/price`, { method: "POST" }));
+  const write = () => run("Writing listings…", () => call(`/api/items/${item.id}/listings`, { method: "POST", body: JSON.stringify({ platforms }) }));
+
+  useEffect(() => {
+    if (!auto || ran.current) return;
+    ran.current = true;
+    (async () => {
+      try {
+        let cur = item;
+        if (!cur.attributes) cur = await run("Identifying the item…", () => call(`/api/items/${cur.id}/identify`, { method: "POST" }));
+        if (!cur.pricing) cur = await run("Checking prices across platforms…", () => call(`/api/items/${cur.id}/price`, { method: "POST" }));
+        if (!cur.listings) await run("Writing listings…", () => call(`/api/items/${cur.id}/listings`, { method: "POST", body: "{}" }));
+        router.replace(`/items/${cur.id}`);
+      } catch {}
+    })();
+  }, [auto, item, run, router]);
+
+  const save = (patch: Partial<Item>) => run("Saving…", () => call(`/api/items/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) }));
+  const setStatus = (platform: Platform, action: "listed" | "sold" | "delisted", url?: string) =>
+    run("Updating inventory…", () => call(`/api/items/${item.id}/platforms`, { method: "POST", body: JSON.stringify({ platform, action, url }) }));
+
+  async function remove() {
+    if (!confirm("Delete this item and its photos?")) return;
+    await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+    router.push("/");
+    router.refresh();
+  }
+
+  const a = item.attributes;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold">{a ? `${a.brand} ${a.model_name || ""} ${a.item_type}`.replace(/\s+/g, " ") : "New item"}</h1>
+        <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs">{item.status}{item.sold_platform ? ` on ${PLATFORM_RULES[item.sold_platform].name}` : ""}</span>
+        <button onClick={remove} className="ml-auto text-sm text-stone-500 hover:text-red-600">Delete</button>
+      </div>
+
+      {step && (
+        <div className="card flex items-center gap-3 border-brand-500 bg-brand-50 p-4 text-brand-700">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" /> {step}
+        </div>
+      )}
+      {error && <div className="card border-red-300 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+
+      <Photos item={item} />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Item details</h2>
+            <button className="btn-ghost" onClick={identify} disabled={!!step}>{a ? "Re-identify" : "Identify"}</button>
+          </div>
+          {a ? <Attributes attrs={a} onSave={(attributes) => save({ attributes })} busy={!!step} /> : <p className="text-sm text-stone-500">Not identified yet.</p>}
+        </section>
+
+        <section className="card space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Price</h2>
+            <button className="btn-ghost" onClick={price} disabled={!!step || !a}>{item.pricing ? "Re-check" : "Check prices"}</button>
+          </div>
+          <Pricing item={item} />
+        </section>
+      </div>
+
+      <section className="card space-y-4 p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-semibold">Listings</h2>
+          <div className="flex gap-3 text-sm">
+            {PLATFORMS.map((p) => (
+              <label key={p} className="flex items-center gap-1">
+                <input type="checkbox" checked={platforms.includes(p)} onChange={(e) => setPlatforms(e.target.checked ? [...platforms, p] : platforms.filter((x) => x !== p))} />
+                {PLATFORM_RULES[p].name}
+              </label>
+            ))}
+          </div>
+          <button className="btn-ghost ml-auto" onClick={write} disabled={!!step || !a || !platforms.length}>{item.listings ? "Rewrite" : "Write listings"}</button>
+        </div>
+        {item.listings ? (
+          <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} busy={!!step} />
+        ) : (
+          <p className="text-sm text-stone-500">No listings yet.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Photos({ item }: { item: Item }) {
+  const [showOriginal, setShowOriginal] = useState(false);
+  return (
+    <section className="card space-y-3 p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Photos</h2>
+        <div className="flex gap-1 rounded-lg bg-stone-100 p-1 text-sm">
+          <button className={`rounded-md px-3 py-1 ${!showOriginal ? "bg-white shadow-sm" : ""}`} onClick={() => setShowOriginal(false)}>Enhanced</button>
+          <button className={`rounded-md px-3 py-1 ${showOriginal ? "bg-white shadow-sm" : ""}`} onClick={() => setShowOriginal(true)}>Original</button>
+        </div>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        {item.photos.map((p) => {
+          const f = showOriginal || !p.enhanced_file ? p.original_file : p.enhanced_file;
+          return (
+            <a key={p.id} href={`/api/files/${f}`} download className="shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/files/${f}`} alt="" className="h-48 w-48 rounded-xl bg-stone-100 object-contain" />
+            </a>
+          );
+        })}
+      </div>
+      <p className="text-xs text-stone-500">Enhanced photos are square 1600px with corrected white balance, contrast and sharpness. The garment itself isn&apos;t retouched, so flaws stay visible. Click a photo to download it.</p>
+    </section>
+  );
+}
+
+function Attributes({ attrs, onSave, busy }: { attrs: ItemAttributes; onSave: (a: ItemAttributes) => void; busy: boolean }) {
+  const [a, setA] = useState(attrs);
+  useEffect(() => setA(attrs), [attrs]);
+  const text = (k: keyof ItemAttributes, label: string) => (
+    <label className="space-y-1">
+      <span className="label">{label}</span>
+      <input className="input" value={String(a[k] ?? "")} onChange={(e) => setA({ ...a, [k]: e.target.value })} />
+    </label>
+  );
+  const dirty = JSON.stringify(a) !== JSON.stringify(attrs);
+  return (
+    <div className="space-y-3">
+      {a.confidence < 0.6 && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Low confidence ({Math.round(a.confidence * 100)}%). Check the brand and size, and add a clear photo of the label.</p>}
+      <div className="grid grid-cols-2 gap-3">
+        {text("brand", "Brand")}
+        {text("item_type", "Item")}
+        {text("model_name", "Model")}
+        {text("size", "Size")}
+        {text("colour", "Colour")}
+        {text("material", "Material")}
+        {text("era", "Era / style")}
+        <label className="space-y-1">
+          <span className="label">Condition</span>
+          <select className="input" value={a.condition} onChange={(e) => setA({ ...a, condition: e.target.value as Condition })}>
+            {CONDITIONS.map((c) => <option key={c} value={c}>{pretty(c)}</option>)}
+          </select>
+        </label>
+      </div>
+      {text("category", "Category")}
+      {text("search_query", "Price search query")}
+      <label className="block space-y-1">
+        <span className="label">Flaws (one per line)</span>
+        <textarea className="input" rows={2} value={a.flaws.join("\n")} onChange={(e) => setA({ ...a, flaws: e.target.value.split("\n").filter(Boolean) })} />
+      </label>
+      {dirty && <button className="btn-primary" disabled={busy} onClick={() => onSave(a)}>Save details</button>}
+    </div>
+  );
+}
+
+function Pricing({ item }: { item: Item }) {
+  const p = item.pricing;
+  if (!p) return <p className="text-sm text-stone-500">Not priced yet.</p>;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3 text-center">
+        {[["Quick sale", p.quick_sale_price], ["Suggested", p.suggested_price], ["Max", p.max_price]].map(([l, v]) => (
+          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-brand-600 text-white" : "bg-stone-100"}`}>
+            <div className="text-xs opacity-80">{l}</div>
+            <div className="text-2xl font-semibold">£{v}</div>
+          </div>
+        ))}
+      </div>
+      <div className="text-xs text-stone-500">
+        {p.stats.count} comparables for “{p.query}” · range £{p.stats.low.toFixed(0)}–£{p.stats.high.toFixed(0)} · median £{p.stats.median.toFixed(2)} · source {p.source === "ebay_api" ? "eBay API" : "demo data"}
+      </div>
+      <div>
+        <div className="label mb-1">You keep (after seller fees, before postage)</div>
+        <div className="flex gap-4 text-sm">
+          {PLATFORMS.map((pl) => (
+            <span key={pl} title={PLATFORM_RULES[pl].feeNote}>
+              {PLATFORM_RULES[pl].name}: <b>£{(p.suggested_price - PLATFORM_RULES[pl].feeEstimate(p.suggested_price)).toFixed(2)}</b>
+            </span>
+          ))}
+        </div>
+      </div>
+      <ul className="list-disc space-y-1 pl-5 text-xs text-stone-600">{p.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      <div className="flex flex-wrap gap-2">
+        {p.manual_check_links.map((l) => (
+          <a key={l.platform} href={l.url} target="_blank" rel="noreferrer" className="btn-ghost text-xs">Search {PLATFORM_RULES[l.platform].name} ↗</a>
+        ))}
+      </div>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">Comparable listings</summary>
+        <ul className="mt-2 max-h-64 divide-y overflow-y-auto text-sm">
+          {p.comparables.map((c, i) => (
+            <li key={i} className="flex items-center gap-2 py-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {c.image && <img src={c.image} alt="" className="h-8 w-8 rounded object-cover" />}
+              <a href={c.url} target="_blank" rel="noreferrer" className="flex-1 truncate hover:underline">{c.title}</a>
+              <span className="text-xs text-stone-500">{c.condition}</span>
+              <b>£{c.price.toFixed(2)}</b>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function Copy({ text }: { text: string }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <button
+      className="text-xs text-brand-700 hover:underline"
+      onClick={async () => { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1200); }}
+    >
+      {ok ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+function Listings({ item, onSave, onStatus, busy }: {
+  item: Item;
+  onSave: (l: ListingDraft[]) => void;
+  onStatus: (p: Platform, action: "listed" | "sold" | "delisted", url?: string) => void;
+  busy: boolean;
+}) {
+  const [drafts, setDrafts] = useState(item.listings!);
+  useEffect(() => setDrafts(item.listings!), [item.listings]);
+  const [tab, setTab] = useState<Platform>(drafts[0]?.platform ?? "vinted");
+  const [url, setUrl] = useState("");
+  const l = drafts.find((d) => d.platform === tab) ?? drafts[0];
+  if (!l) return null;
+  const r = PLATFORM_RULES[l.platform];
+  const pl = item.platform_listings.find((x) => x.platform === l.platform);
+  const update = (patch: Partial<ListingDraft>) => setDrafts(drafts.map((d) => (d.platform === l.platform ? { ...d, ...patch } : d)));
+  const dirty = JSON.stringify(drafts) !== JSON.stringify(item.listings);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 border-b">
+        {drafts.map((d) => {
+          const s = item.platform_listings.find((x) => x.platform === d.platform)?.status;
+          return (
+            <button key={d.platform} onClick={() => setTab(d.platform)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === d.platform ? "border-brand-600 font-medium" : "border-transparent text-stone-500"}`}>
+              {PLATFORM_RULES[d.platform].name}
+              {s && <span className={`ml-2 rounded-full px-1.5 text-xs ${s === "needs_delist" ? "bg-red-100 text-red-700" : "bg-stone-100"}`}>{pretty(s)}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {pl?.status === "needs_delist" && (
+        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          Sold on {item.sold_platform && PLATFORM_RULES[item.sold_platform].name}. Delete this {r.name} listing now{pl.url && <> (<a className="underline" href={pl.url} target="_blank" rel="noreferrer">open it</a>)</>}, then mark it removed.
+          <button className="btn-ghost ml-3" disabled={busy} onClick={() => onStatus(l.platform, "delisted")}>I&apos;ve removed it</button>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-3 lg:col-span-2">
+          {r.titleMax > 0 && (
+            <label className="block space-y-1">
+              <span className="flex justify-between"><span className="label">Title</span><span className="flex gap-3 text-xs text-stone-500">{l.title.length}/{r.titleMax}<Copy text={l.title} /></span></span>
+              <input className="input" maxLength={r.titleMax} value={l.title} onChange={(e) => update({ title: e.target.value })} />
+            </label>
+          )}
+          <label className="block space-y-1">
+            <span className="flex justify-between"><span className="label">Description</span><span className="flex gap-3 text-xs text-stone-500">{l.description.length}/{r.descriptionMax}<Copy text={l.description} /></span></span>
+            <textarea className="input font-mono text-xs" rows={12} maxLength={r.descriptionMax} value={l.description} onChange={(e) => update({ description: e.target.value })} />
+          </label>
+          {dirty && <button className="btn-primary" disabled={busy} onClick={() => onSave(drafts)}>Save listing edits</button>}
+        </div>
+        <div className="space-y-3">
+          <label className="block space-y-1">
+            <span className="label">Price (£)</span>
+            <input className="input" type="number" min={1} value={l.price} onChange={(e) => update({ price: Number(e.target.value) })} />
+          </label>
+          <div className="space-y-1">
+            <span className="label">Form fields</span>
+            <dl className="divide-y rounded-lg border text-sm">
+              {Object.entries(l.fields).map(([k, v]) => (
+                <div key={k} className="flex items-center gap-2 px-3 py-1.5">
+                  <dt className="w-24 shrink-0 text-stone-500">{k}</dt>
+                  <dd className="flex-1 truncate">{v}</dd>
+                  <Copy text={v} />
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-xl bg-stone-50 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <a className="btn-primary" href={r.sellUrl} target="_blank" rel="noreferrer">Open {r.name} sell page ↗</a>
+          <span className="text-xs text-stone-500">
+            {r.automation === "official_api"
+              ? "Direct publishing through eBay's official Sell API is the next phase. For now, copy the fields across."
+              : `${r.name} has no public listing API and its terms ban bots, so Vintify prepares everything and you paste it in. This keeps your account safe.`}
+          </span>
+        </div>
+        {item.status !== "sold" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="input max-w-xs" placeholder={`${r.name} listing link (optional)`} value={url} onChange={(e) => setUrl(e.target.value)} />
+            <button className="btn-ghost" disabled={busy} onClick={() => { onStatus(l.platform, "listed", url || undefined); setUrl(""); }}>Mark listed</button>
+            {pl?.status === "live" && <button className="btn-ghost border-violet-300 text-violet-700" disabled={busy} onClick={() => onStatus(l.platform, "sold")}>Mark sold here</button>}
+            {pl?.status === "live" && <button className="btn-ghost" disabled={busy} onClick={() => onStatus(l.platform, "delisted")}>Mark removed</button>}
+          </div>
+        ) : (
+          <p className="text-sm text-violet-700">Sold on {item.sold_platform && PLATFORM_RULES[item.sold_platform].name}. Listing again is blocked to stop a double sale.</p>
+        )}
+      </div>
+    </div>
+  );
+}

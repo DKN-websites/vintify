@@ -1,0 +1,123 @@
+import fs from "fs";
+import path from "path";
+import { nanoid } from "nanoid";
+import { db, UPLOAD_DIR } from "./db";
+import { enhancePhoto } from "./enhance";
+import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
+
+export interface Photo { id: string; position: number; original_file: string; enhanced_file: string | null }
+export interface PlatformListing { platform: Platform; status: "live" | "needs_delist" | "delisted" | "sold"; url: string | null; updated_at: string }
+export interface Item {
+  id: string;
+  created_at: string;
+  status: "draft" | "ready" | "listed" | "sold";
+  sold_platform: Platform | null;
+  attributes: ItemAttributes | null;
+  pricing: PricingResult | null;
+  listings: ListingDraft[] | null;
+  notes: string | null;
+  photos: Photo[];
+  platform_listings: PlatformListing[];
+}
+
+type Row = { id: string; created_at: string; status: Item["status"]; sold_platform: Platform | null; attributes: string | null; pricing: string | null; listings: string | null; notes: string | null };
+const parse = <T,>(s: string | null): T | null => (s ? (JSON.parse(s) as T) : null);
+
+function hydrate(r: Row): Item {
+  return {
+    ...r,
+    attributes: parse(r.attributes),
+    pricing: parse(r.pricing),
+    listings: parse(r.listings),
+    photos: db.prepare("SELECT id, position, original_file, enhanced_file FROM photos WHERE item_id = ? ORDER BY position").all(r.id) as Photo[],
+    platform_listings: db.prepare("SELECT platform, status, url, updated_at FROM platform_listings WHERE item_id = ? ORDER BY platform").all(r.id) as PlatformListing[],
+  };
+}
+
+export function getItem(id: string): Item | null {
+  const r = db.prepare("SELECT * FROM items WHERE id = ?").get(id) as Row | undefined;
+  return r ? hydrate(r) : null;
+}
+
+export function listItems(): Item[] {
+  return (db.prepare("SELECT * FROM items ORDER BY created_at DESC").all() as Row[]).map(hydrate);
+}
+
+const EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif"]);
+
+export async function createItem(files: File[]): Promise<Item> {
+  const id = nanoid(10);
+  db.prepare("INSERT INTO items (id) VALUES (?)").run(id);
+  let pos = 0;
+  for (const f of files) {
+    const ext = path.extname(f.name).toLowerCase();
+    if (!EXT.has(ext) && !f.type.startsWith("image/")) continue;
+    const pid = nanoid(10);
+    const orig = `${id}_${pid}_orig${EXT.has(ext) ? ext : ".jpg"}`;
+    const enh = `${id}_${pid}_enh.jpg`;
+    fs.writeFileSync(path.join(UPLOAD_DIR, orig), Buffer.from(await f.arrayBuffer()));
+    let enhanced: string | null = enh;
+    try {
+      await enhancePhoto(path.join(UPLOAD_DIR, orig), path.join(UPLOAD_DIR, enh));
+    } catch {
+      enhanced = null;
+    }
+    db.prepare("INSERT INTO photos (id, item_id, position, original_file, enhanced_file) VALUES (?, ?, ?, ?, ?)").run(pid, id, pos++, orig, enhanced);
+  }
+  if (pos === 0) {
+    deleteItem(id);
+    throw new Error("No usable images were uploaded.");
+  }
+  return getItem(id)!;
+}
+
+export function updateItem(id: string, patch: Partial<Pick<Item, "attributes" | "pricing" | "listings" | "notes" | "status">>) {
+  const cur = getItem(id);
+  if (!cur) throw new Error("Item not found");
+  const next = { ...cur, ...patch };
+  db.prepare("UPDATE items SET attributes = ?, pricing = ?, listings = ?, notes = ?, status = ? WHERE id = ?").run(
+    next.attributes ? JSON.stringify(next.attributes) : null,
+    next.pricing ? JSON.stringify(next.pricing) : null,
+    next.listings ? JSON.stringify(next.listings) : null,
+    next.notes,
+    next.status,
+    id
+  );
+  return getItem(id)!;
+}
+
+export function deleteItem(id: string) {
+  const photos = db.prepare("SELECT original_file, enhanced_file FROM photos WHERE item_id = ?").all(id) as Photo[];
+  for (const p of photos) for (const f of [p.original_file, p.enhanced_file]) if (f) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
+  db.prepare("DELETE FROM items WHERE id = ?").run(id);
+}
+
+export function photoPaths(item: Item, which: "original" | "enhanced") {
+  return item.photos.map((p) => path.join(UPLOAD_DIR, which === "enhanced" && p.enhanced_file ? p.enhanced_file : p.original_file));
+}
+
+/**
+ * Central inventory record per platform. Marking an item sold on one platform
+ * flags every other live listing as needs_delist so it can't be sold twice.
+ */
+export const setPlatformStatus = db.transaction(
+  (id: string, platform: Platform, action: "listed" | "sold" | "delisted", url?: string | null) => {
+    const item = getItem(id);
+    if (!item) throw new Error("Item not found");
+    if (action === "listed" && item.status === "sold") throw new Error(`Already sold on ${item.sold_platform}. Don't list it again.`);
+    const status = action === "listed" ? "live" : action;
+    db.prepare(
+      `INSERT INTO platform_listings (item_id, platform, status, url, updated_at) VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(item_id, platform) DO UPDATE SET status = excluded.status, url = COALESCE(excluded.url, platform_listings.url), updated_at = excluded.updated_at`
+    ).run(id, platform, status, url ?? null);
+
+    if (action === "sold") {
+      db.prepare("UPDATE items SET status = 'sold', sold_platform = ? WHERE id = ?").run(platform, id);
+      db.prepare("UPDATE platform_listings SET status = 'needs_delist', updated_at = datetime('now') WHERE item_id = ? AND platform != ? AND status = 'live'").run(id, platform);
+    } else if (item.status !== "sold") {
+      const live = db.prepare("SELECT COUNT(*) n FROM platform_listings WHERE item_id = ? AND status = 'live'").get(id) as { n: number };
+      db.prepare("UPDATE items SET status = ? WHERE id = ?").run(live.n > 0 ? "listed" : item.listings ? "ready" : "draft", id);
+    }
+    return getItem(id)!;
+  }
+);

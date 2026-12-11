@@ -1,0 +1,178 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod/v4";
+import sharp from "sharp";
+import { PLATFORM_RULES } from "./platforms";
+import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
+
+const MODEL = process.env.VINTIFY_MODEL || "claude-opus-5-5";
+
+export function aiEnabled() {
+  if (process.env.VINTIFY_DEMO === "1") return false;
+  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+}
+
+let client: Anthropic | null = null;
+function getClient() {
+  return (client ??= new Anthropic());
+}
+
+/** Shared request options: adaptive thinking, and server-side fallback if a request is refused. */
+const common = {
+  model: MODEL,
+  max_tokens: 16000,
+  thinking: { type: "adaptive" as const },
+  betas: ["server-side-fallback-2026-07-01"],
+  fallbacks: "default" as const,
+};
+
+async function toImageBlock(file: string) {
+  const buf = await sharp(file).rotate().resize(1568, 1568, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  return {
+    type: "image" as const,
+    source: { type: "base64" as const, media_type: "image/jpeg" as const, data: buf.toString("base64") },
+  };
+}
+
+const AttributesSchema = z.object({
+  brand: z.string().describe("Brand from the label or logo. 'Unbranded' if none is visible."),
+  item_type: z.string(),
+  category: z.string().describe("Marketplace-style category path, e.g. 'Women > Jumpers & sweaters > Cardigans'"),
+  gender: z.enum(["men", "women", "unisex", "kids"]),
+  size: z.string().describe("Size exactly as printed on the label, or 'unknown' if no label is visible"),
+  colour: z.string(),
+  material: z.string().describe("From the care label if visible, otherwise best guess prefixed with 'likely'"),
+  condition: z.enum(["new_with_tags", "new_without_tags", "very_good", "good", "satisfactory"]),
+  flaws: z.array(z.string()).describe("Every visible defect: stains, pilling, holes, fading, cracked prints. Empty if none."),
+  style_keywords: z.array(z.string()),
+  era: z.string(),
+  model_name: z.string().describe("Specific product line or model if identifiable, else empty string"),
+  search_query: z.string().describe("The best short search query to find this exact item's comparables on eBay/Vinted"),
+  confidence: z.number().describe("0 to 1: how sure you are about brand and item identification"),
+});
+
+export async function identifyItem(files: string[]): Promise<ItemAttributes> {
+  if (!aiEnabled()) return demoAttributes();
+  const images = await Promise.all(files.slice(0, 8).map(toImageBlock));
+  const res = await getClient().beta.messages.parse({
+    ...common,
+    output_config: { effort: "medium", format: betaZodOutputFormat(AttributesSchema) },
+    system:
+      "You are an expert second-hand clothing appraiser for UK resale platforms (Vinted, eBay, Depop). " +
+      "Identify the item from the photos. Read labels, tags and logos carefully. Never invent a brand or size you cannot see; " +
+      "say 'unknown' instead. Report every visible flaw honestly, since buyers return items that differ from the listing.",
+    messages: [{ role: "user", content: [...images, { type: "text", text: "Identify this clothing item for a resale listing." }] }],
+  });
+  if (res.stop_reason === "refusal") throw new Error("The model declined to analyse these photos.");
+  if (!res.parsed_output) throw new Error("Could not read the identification result.");
+  return res.parsed_output;
+}
+
+const ListingsSchema = z.object({
+  listings: z.array(
+    z.object({
+      platform: z.enum(["vinted", "ebay", "depop"]),
+      title: z.string(),
+      description: z.string(),
+      hashtags: z.array(z.string()),
+      fields: z.array(z.object({ name: z.string(), value: z.string() })).describe(
+        "Form fields for this platform's sell page: Category, Brand, Size, Condition, Colour, Material, Parcel size, etc."
+      ),
+    })
+  ),
+});
+
+export async function writeListings(
+  attrs: ItemAttributes,
+  pricing: PricingResult | null,
+  platforms: Platform[]
+): Promise<ListingDraft[]> {
+  const price = pricing?.suggested_price ?? 0;
+  if (!aiEnabled()) return platforms.map((p) => enforce(demoListing(p, attrs, price)));
+
+  const rules = platforms
+    .map((p) => {
+      const r = PLATFORM_RULES[p];
+      return `- ${p}: title ${r.titleMax ? `max ${r.titleMax} chars` : "none (leave title empty; the first line of the description is the headline)"}; description max ${r.descriptionMax} chars; hashtags ${r.hashtags ? "allowed (max 5)" : "not used (return empty list)"}. Style: ${r.tone}`;
+    })
+    .join("\n");
+
+  const res = await getClient().beta.messages.parse({
+    ...common,
+    output_config: { effort: "medium", format: betaZodOutputFormat(ListingsSchema) },
+    system:
+      "You write high-converting, honest second-hand clothing listings for UK resellers. Use British English. " +
+      "Lead with brand, item and size. Mention every flaw listed in the attributes plainly. Never claim a material, size or " +
+      "authenticity that the attributes mark as unknown or likely. Add a 'Measurements: pit to pit __ cm, length __ cm' line for the seller to fill in.",
+    messages: [
+      {
+        role: "user",
+        content:
+          `Item attributes (JSON):\n${JSON.stringify(attrs, null, 2)}\n\n` +
+          `Asking price: £${price}\n\nWrite one listing for each of these platforms, following its rules:\n${rules}`,
+      },
+    ],
+  });
+  if (res.stop_reason === "refusal") throw new Error("The model declined to write these listings.");
+  const out = res.parsed_output?.listings ?? [];
+  return platforms.map((p) => {
+    const l = out.find((x) => x.platform === p) ?? demoListing(p, attrs, price);
+    const fields = Array.isArray(l.fields)
+      ? Object.fromEntries((l.fields as { name: string; value: string }[]).map((f) => [f.name, f.value]))
+      : (l.fields as Record<string, string>);
+    return enforce({ platform: p, title: l.title, description: l.description, hashtags: l.hashtags, fields, price });
+  });
+}
+
+/** Hard-enforce platform limits regardless of what the model returned. */
+function enforce(l: ListingDraft): ListingDraft {
+  const r = PLATFORM_RULES[l.platform];
+  const cut = (s: string, n: number) => {
+    if (s.length <= n) return s;
+    const t = s.slice(0, n);
+    const i = t.lastIndexOf(" ");
+    return (i > n * 0.6 ? t.slice(0, i) : t).trim();
+  };
+  const hashtags = r.hashtags ? l.hashtags.slice(0, 5).map((h) => "#" + h.replace(/^#+/, "").replace(/\s+/g, "")) : [];
+  const tagLine = hashtags.length ? "\n\n" + hashtags.join(" ") : "";
+  let description = l.description.replace(/\n*(#\S+\s*)+$/g, "").trim();
+  description = cut(description, r.descriptionMax - tagLine.length) + tagLine;
+  return { ...l, title: r.titleMax ? cut(l.title, r.titleMax) : "", description, hashtags };
+}
+
+// ---------- Demo mode (no API key): deterministic placeholder output so the app is fully clickable ----------
+
+function demoAttributes(): ItemAttributes {
+  return {
+    brand: "Nike",
+    item_type: "hoodie",
+    category: "Men > Tops > Hoodies & sweatshirts",
+    gender: "men",
+    size: "M",
+    colour: "Grey marl",
+    material: "likely cotton/polyester blend",
+    condition: "very_good",
+    flaws: ["Light pilling on cuffs"],
+    style_keywords: ["streetwear", "sportswear", "y2k", "swoosh"],
+    era: "modern",
+    model_name: "Sportswear Club Fleece",
+    search_query: "Nike Club Fleece hoodie grey M",
+    confidence: 0.5,
+  };
+}
+
+function demoListing(platform: Platform, a: ItemAttributes, price: number): ListingDraft {
+  const cond = a.condition.replace(/_/g, " ");
+  const base = `${a.brand} ${a.model_name} ${a.item_type} in ${a.colour}, size ${a.size}.`;
+  const flaws = a.flaws.length ? `Flaws: ${a.flaws.join(", ")}.` : "No visible flaws.";
+  const body = `${base}\nCondition: ${cond}. ${flaws}\nMeasurements: pit to pit __ cm, length __ cm.\nPosted within 1-2 working days. Bundle to save on postage.`;
+  const fields = { Category: a.category, Brand: a.brand, Size: a.size, Condition: cond, Colour: a.colour, Material: a.material };
+  return {
+    platform,
+    title: `${a.brand} ${a.model_name} ${a.item_type} ${a.colour} Size ${a.size}`,
+    description: platform === "depop" ? `${a.brand} ${a.item_type} ${a.era !== "modern" ? a.era : ""}\n${body}` : body,
+    hashtags: a.style_keywords,
+    fields: platform === "vinted" ? { ...fields, "Parcel size": "Medium" } : fields,
+    price,
+  };
+}

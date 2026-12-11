@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server";
+import { priceItem } from "@/lib/pricing";
+import { getItem, updateItem } from "@/lib/items";
+
+export const runtime = "nodejs";
+
+export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const item = getItem((await params).id);
+  if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
+  try {
+    const pricing = await priceItem(item.attributes);
+    return NextResponse.json(updateItem(item.id, { pricing }));
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
+}

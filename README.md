@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vintify
 
-## Getting Started
+Upload photos of a piece of clothing. Vintify identifies it, prices it from comparable listings, cleans up the photos, and writes a ready-to-paste listing for Vinted, eBay and Depop. A central inventory stops you selling the same item twice.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # add your keys (optional: it runs in demo mode without them)
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Keys:
+- **Claude API** (`ANTHROPIC_API_KEY`): identification and listing writing. Get one at console.anthropic.com.
+- **eBay** (`EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`): live price comparables. Create a free app at developer.ebay.com → My Keys (production keyset).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Without keys every step still works with placeholder data, and the header shows "demo".
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Architecture
 
-## Learn More
+| Layer | Choice | Why |
+|---|---|---|
+| App | Next.js 15 (App Router) + TypeScript + Tailwind | One codebase for UI and API routes; easy to deploy (Vercel, Fly, any Node host) |
+| Data | SQLite (better-sqlite3), photos on disk in `data/` | Zero setup for one seller. Swap to Postgres + S3 when adding accounts |
+| Vision + writing | Claude (`claude-opus-5-5`) with structured outputs | Reads labels, sizes and flaws from photos; returns typed JSON |
+| Photos | sharp | Fast local processing, no third-party upload |
+| Pricing | eBay Browse API (official) | Only major platform with a public search API |
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/lib/ai.ts         identifyItem(), writeListings()  (+ demo fallbacks)
+src/lib/pricing.ts    eBay comparables, outlier removal, condition-adjusted price bands
+src/lib/enhance.ts    white balance, contrast, sharpen, 1600px square canvas
+src/lib/platforms.ts  per-platform title/description limits, tone, fees, sell/search URLs
+src/lib/items.ts      inventory + double-sell protection (sold on one → others flagged "needs delist")
+src/app/api/...       REST routes used by the UI
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## What the MVP does (steps 1 to 4 of the spec)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. **Upload** up to 12 photos (drag and drop, HEIC supported).
+2. **Identify**: brand, item, model, size (only if a label is visible), colour, material, condition, every visible flaw, and a search query.
+3. **Price**: eBay comparables with outliers removed, adjusted for condition and for asking-vs-sold gap. Quick-sale, suggested and max prices, net after estimated fees, and one-click searches on Vinted, eBay and Depop.
+4. **Photos**: enhanced copies next to the originals. Colour corrections are capped so the item's real colour and flaws stay honest.
+5. **Listings**: title, description, hashtags and form fields per platform, with hard limits enforced (eBay 80-char titles, Depop 1000-char descriptions…). Copy buttons and a link to each sell page.
+6. **Inventory**: mark an item listed / sold / removed on each platform. Selling it anywhere flags every other live listing in red and blocks relisting.
 
-## Deploy on Vercel
+## Platform rules (important)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **eBay**: official APIs exist for searching (Browse), and for listing, revising and ending items (Sell Inventory API, needs the seller to sign in with eBay OAuth). Fully automatable within terms.
+- **Vinted and Depop**: no public listing or search API, and their terms prohibit bots, scrapers and automated posting. Automating them risks a permanent ban. Vintify therefore *prepares* everything and the seller pastes it in (about 30 seconds per listing). Depop has a selling API for approved business partners; it's worth applying once volume justifies it.
+- Fees and limits in `platforms.ts` are estimates; check them against each platform's help pages.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Roadmap
+
+- **Phase 2, publish and sync**: eBay seller sign-in (OAuth) → publish, revise, end listings via the Sell Inventory API; eBay order notifications auto-mark items sold and raise delist alerts. Vinted/Depop: sale emails parsed (from the seller's own inbox, with consent) to auto-mark sold.
+- **Phase 3, relist**: scheduled "refresh" reminders for stale listings; eBay end-and-relist via API.
+- **Phase 4, deal finder**: eBay Browse API watches for underpriced, misspelt-brand and poorly photographed listings, scored by profit after fees and postage. Vinted/Depop deals via saved searches the user opens themselves (no scraping).
+- **Accounts**: auth (e.g. Auth.js), Postgres, S3 photo storage, background-removal option.
