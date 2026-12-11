@@ -66,7 +66,7 @@
     input[type=search] { width:100%; padding:8px 10px; border:1px solid #d4d4d8; border-radius:10px; font-size:13px; }
   </style>
   <div class="panel" part="panel"><div class="head"><span>Vintify · ${PNAME}</span><button title="Close">×</button></div><div class="body"></div></div>
-  <button class="fab"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M9.6 8 H12.9 L16 12.9 L19.1 8 H22.4 L27 11.2 L25 15 L22.5 13.8 V23.6 Q22.5 25.2 20.9 25.2 H11.1 Q9.5 25.2 9.5 23.6 V13.8 L7 15 L5 11.2 Z" fill="#059669" stroke="#059669" stroke-width="1.1" stroke-linejoin="round"/></svg>Vintify</button>`;
+  <button class="fab"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M6.2 8.3 Q5.8 7.3 6.9 7.3 H11.2 Q12 7.3 12.3 8.1 L16.4 19.4 L20.4 8.1 Q20.7 7.3 21.5 7.3 H25.1 Q26.2 7.3 25.8 8.3 L19.2 24.2 Q18.8 25.1 17.8 25.1 H14.6 Q13.6 25.1 13.2 24.2 Z" fill="#059669"/></svg>Vintify</button>`;
   document.documentElement.appendChild(host);
 
   const panel = root.querySelector(".panel");
