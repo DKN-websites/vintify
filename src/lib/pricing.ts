@@ -1,15 +1,15 @@
 import { PLATFORM_RULES } from "./platforms";
 import { PLATFORMS, type Comparable, type ItemAttributes, type PricingResult } from "./types";
 
-const EBAY_ENV = process.env.EBAY_ENV === "sandbox" ? "api.sandbox.ebay.com" : "api.ebay.com";
-const MARKETPLACE = process.env.EBAY_MARKETPLACE_ID || "EBAY_GB";
+export const EBAY_ENV = process.env.EBAY_ENV === "sandbox" ? "api.sandbox.ebay.com" : "api.ebay.com";
+export const MARKETPLACE = process.env.EBAY_MARKETPLACE_ID || "EBAY_GB";
 
 export function ebayEnabled() {
   return Boolean(process.env.EBAY_CLIENT_ID && process.env.EBAY_CLIENT_SECRET);
 }
 
 let token: { value: string; expires: number } | null = null;
-async function ebayToken() {
+export async function ebayToken() {
   if (token && token.expires > Date.now() + 60_000) return token.value;
   const basic = Buffer.from(`${process.env.EBAY_CLIENT_ID}:${process.env.EBAY_CLIENT_SECRET}`).toString("base64");
   const res = await fetch(`https://${EBAY_ENV}/identity/v1/oauth2/token`, {

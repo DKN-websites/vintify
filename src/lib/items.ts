@@ -8,7 +8,7 @@ import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
 export interface Photo { id: string; position: number; original_file: string; enhanced_file: string | null }
-export interface PlatformListing { platform: Platform; status: "live" | "needs_delist" | "delisted" | "sold"; url: string | null; updated_at: string }
+export interface PlatformListing { platform: Platform; status: "live" | "needs_delist" | "delisted" | "sold"; url: string | null; external_id: string | null; updated_at: string }
 export interface Item {
   id: string;
   created_at: string;
@@ -32,7 +32,7 @@ function hydrate(r: Row): Item {
     pricing: parse(r.pricing),
     listings: parse(r.listings),
     photos: db.prepare("SELECT id, position, original_file, enhanced_file FROM photos WHERE item_id = ? ORDER BY position").all(r.id) as Photo[],
-    platform_listings: db.prepare("SELECT platform, status, url, updated_at FROM platform_listings WHERE item_id = ? ORDER BY platform").all(r.id) as PlatformListing[],
+    platform_listings: db.prepare("SELECT platform, status, url, external_id, updated_at FROM platform_listings WHERE item_id = ? ORDER BY platform").all(r.id) as PlatformListing[],
   };
 }
 
@@ -103,15 +103,16 @@ export function photoPaths(item: Item, which: "original" | "enhanced") {
  * flags every other live listing as needs_delist so it can't be sold twice.
  */
 export const setPlatformStatus = db.transaction(
-  (id: string, platform: Platform, action: "listed" | "sold" | "delisted", url?: string | null) => {
+  (id: string, platform: Platform, action: "listed" | "sold" | "delisted", url?: string | null, externalId?: string | null) => {
     const item = getItem(id);
     if (!item) throw new Error("Item not found");
     if (action === "listed" && item.status === "sold") throw new Error(`Already sold on ${item.sold_platform}. Don't list it again.`);
     const status = action === "listed" ? "live" : action;
     db.prepare(
-      `INSERT INTO platform_listings (item_id, platform, status, url, updated_at) VALUES (?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(item_id, platform) DO UPDATE SET status = excluded.status, url = COALESCE(excluded.url, platform_listings.url), updated_at = excluded.updated_at`
-    ).run(id, platform, status, url ?? null);
+      `INSERT INTO platform_listings (item_id, platform, status, url, external_id, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(item_id, platform) DO UPDATE SET status = excluded.status, url = COALESCE(excluded.url, platform_listings.url),
+         external_id = COALESCE(excluded.external_id, platform_listings.external_id), updated_at = excluded.updated_at`
+    ).run(id, platform, status, url ?? null, externalId ?? null);
 
     if (action === "sold") {
       db.prepare("UPDATE items SET status = 'sold', sold_platform = ? WHERE id = ?").run(platform, id);

@@ -7,6 +7,7 @@ Upload photos of a piece of clothing. Vintify identifies it, prices it from comp
 ```bash
 npm install
 cp .env.example .env.local   # add your keys (optional: it runs in demo mode without them)
+# Locally no password is needed. In production VINTIFY_PASSWORD is required.
 npm run dev                  # http://localhost:3000
 ```
 
@@ -61,6 +62,19 @@ src/app/api/...       REST routes used by the UI
 ### Why not a browser bot that searches and pastes?
 Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, each search has "check by hand" links, and Vinted's own saved-search alerts cover the rest.
 
+## One-click eBay posting and sale detection
+
+1. On **Settings**, click **Connect eBay** and sign in on eBay. Vintify stores a refresh token (scopes: inventory, account, fulfillment, identity).
+2. Set the postcode you ship from, then **Create default policies** (Royal Mail 2nd Class flat-rate postage, immediate payment, no returns). You can instead paste your own policy IDs into `EBAY_*_POLICY_ID`.
+3. On an item's **eBay** tab, pick the suggested category, check the item specifics (required ones are marked *), then **Publish**. Vintify creates the inventory item, the offer and publishes it, and stores the listing link. **Update** revises it and **End listing** withdraws it.
+4. Every 30 minutes the server checks eBay orders. A sale marks the item sold, and you are told to remove it from Vinted and Depop. When you mark an item sold on Vinted or Depop, Vintify ends the eBay listing for you.
+
+Photos are served to eBay from `APP_URL/api/files/...`, so posting only works once the app is online on https.
+
+## Deploy (Railway + vintify.uk)
+
+The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (health check on `/api/health`). Data lives in SQLite and on disk, so the service needs a **volume mounted at `/data`** and **one replica**. Required variables: `VINTIFY_PASSWORD`, `SESSION_SECRET`, `APP_URL`; then add the Claude and eBay keys from `.env.example`. Background jobs run inside the server; on serverless hosts call `POST /api/jobs` with `Authorization: Bearer $CRON_SECRET` instead.
+
 ## Platform rules (important)
 
 - **eBay**: official APIs exist for searching (Browse), and for listing, revising and ending items (Sell Inventory API, needs the seller to sign in with eBay OAuth). Fully automatable within terms.
@@ -69,7 +83,8 @@ Driving a browser tab to search Vinted or Depop and copy results breaks both pla
 
 ## Roadmap
 
-- **Phase 2, publish and sync**: eBay seller sign-in (OAuth) → publish, revise, end listings via the Sell Inventory API; eBay order notifications auto-mark items sold and raise delist alerts. Vinted/Depop: sale emails parsed (from the seller's own inbox, with consent) to auto-mark sold.
+- **Done**: eBay sign-in, publish, revise, end, and order sync with delist alerts.
+- **Phase 2, sync the rest**: Vinted/Depop sale emails parsed (from the seller's own inbox, with consent) to auto-mark sold.
 - **Phase 3, relist**: scheduled "refresh" reminders for stale listings; eBay end-and-relist via API.
 - **Phase 4, alerts everywhere**: email and phone push for notifications.
-- **Accounts**: auth (e.g. Auth.js), Postgres, S3 photo storage, background-removal option.
+- **Multi-user accounts** (today it is one owner with a password): Auth.js, Postgres, S3 photo storage, background-removal option.

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, Bookmark, LayoutDashboard, Plus, Radar, Shirt } from "lucide-react";
+import { Bell, Bookmark, LayoutDashboard, Plus, Radar, Settings, Shirt } from "lucide-react";
 import { Logo } from "./Logo";
 
 const NAV = [
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/deals", label: "Deal finder", icon: Radar },
   { href: "/saved", label: "Saved", icon: Bookmark },
   { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 function useUnread() {

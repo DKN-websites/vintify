@@ -69,6 +69,10 @@ function open() {
       status TEXT NOT NULL DEFAULT 'new'             -- new | saved | dismissed | bought
     );
     CREATE INDEX IF NOT EXISTS deals_status ON deals(status, score DESC);
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS notifications (
       id TEXT PRIMARY KEY,
       type TEXT NOT NULL,                            -- deal | delist | stale | system
@@ -84,3 +88,12 @@ function open() {
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());
+
+export function getSetting(key: string): string | null {
+  const r = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  return r?.value ?? null;
+}
+export function setSetting(key: string, value: string | null) {
+  if (value === null) db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  else db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+}

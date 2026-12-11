@@ -118,7 +118,7 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
           <button className="btn-ghost ml-auto" onClick={write} disabled={!!step || !a || !platforms.length}>{item.listings ? "Rewrite" : "Write listings"}</button>
         </div>
         {item.listings ? (
-          <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} busy={!!step} />
+          <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} onItem={setItem} busy={!!step} />
         ) : (
           <p className="text-sm text-zinc-500">No listings yet.</p>
         )}
@@ -255,8 +255,9 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function Listings({ item, onSave, onStatus, busy }: {
+function Listings({ item, onSave, onStatus, onItem, busy }: {
   item: Item;
+  onItem: (i: Item) => void;
   onSave: (l: ListingDraft[]) => void;
   onStatus: (p: Platform, action: "listed" | "sold" | "delisted", url?: string) => void;
   busy: boolean;
@@ -327,12 +328,14 @@ function Listings({ item, onSave, onStatus, busy }: {
         </div>
       </div>
 
+      {l.platform === "ebay" && item.status !== "sold" && <EbayPublish item={item} dirty={dirty} onItem={onItem} />}
+
       <div className="space-y-3 rounded-xl bg-zinc-50 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <a className="btn-primary" href={r.sellUrl} target="_blank" rel="noreferrer">Open {r.name} sell page ↗</a>
+          <a className={r.automation === "official_api" ? "btn-ghost" : "btn-primary"} href={r.sellUrl} target="_blank" rel="noreferrer">Open {r.name} sell page ↗</a>
           <span className="text-xs text-zinc-500">
             {r.automation === "official_api"
-              ? "Direct publishing through eBay's official Sell API is the next phase. For now, copy the fields across."
+              ? "Prefer to list it yourself? Copy the fields across, then mark it listed."
               : `${r.name} has no public listing API and its terms ban bots, so Vintify prepares everything and you paste it in. This keeps your account safe.`}
           </span>
         </div>
@@ -347,6 +350,101 @@ function Listings({ item, onSave, onStatus, busy }: {
           <p className="text-sm text-violet-700">Sold on {item.sold_platform && PLATFORM_RULES[item.sold_platform].name}. Listing again is blocked to stop a double sale.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+interface EbayDraft { categories: { id: string; name: string; path: string }[]; categoryId: string; aspects: { name: string; required: boolean; values: string[]; freeText: boolean; value: string }[] }
+
+function EbayPublish({ item, dirty, onItem }: { item: Item; dirty: boolean; onItem: (i: Item) => void }) {
+  const pl = item.platform_listings.find((x) => x.platform === "ebay");
+  const viaApi = Boolean(pl?.external_id);
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState<EbayDraft | null>(null);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+
+  async function load(category?: string) {
+    setBusy("load"); setErr("");
+    const res = await fetch(`/api/items/${item.id}/ebay${category ? `?category=${category}` : ""}`);
+    const j = await res.json();
+    setBusy("");
+    if (!res.ok) return setErr(j.error);
+    setD(j);
+    setVals(Object.fromEntries(j.aspects.map((a: EbayDraft["aspects"][number]) => [a.name, a.value])));
+  }
+  async function publish() {
+    setBusy("pub"); setErr("");
+    const res = await fetch(`/api/items/${item.id}/ebay`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categoryId: d!.categoryId, aspects: vals }) });
+    const j = await res.json();
+    setBusy("");
+    if (!res.ok) return setErr(j.error);
+    onItem(j); setOpen(false);
+  }
+  async function end() {
+    if (!confirm("End this eBay listing?")) return;
+    setBusy("end"); setErr("");
+    const res = await fetch(`/api/items/${item.id}/ebay`, { method: "DELETE" });
+    const j = await res.json();
+    setBusy("");
+    if (!res.ok) return setErr(j.error);
+    onItem(j);
+  }
+
+  const missing = d?.aspects.filter((a) => a.required && !vals[a.name]?.trim()).map((a) => a.name) ?? [];
+
+  return (
+    <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/50 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1">
+          <div className="text-sm font-semibold text-ink">Publish to eBay</div>
+          <div className="text-xs text-zinc-600">{pl?.status === "live" && viaApi ? "Live on eBay. Publishing again updates the listing with your latest edits." : "Lists it on your eBay account through eBay's official API, with your photos, price and item specifics."}</div>
+        </div>
+        {pl?.status === "live" && viaApi && <><a className="btn-ghost" href={pl.url ?? "#"} target="_blank" rel="noreferrer">View on eBay ↗</a><button className="btn-ghost" disabled={!!busy} onClick={end}>{busy === "end" ? "Ending…" : "End listing"}</button></>}
+        {!open && <button className="btn-primary" onClick={() => { setOpen(true); if (!d) load(); }}>{pl?.status === "live" && viaApi ? "Update on eBay" : "Publish to eBay"}</button>}
+      </div>
+      {open && (
+        <div className="space-y-3">
+          {dirty && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Save your listing edits first so eBay gets the latest version.</p>}
+          {busy === "load" && <p className="text-sm text-zinc-500">Loading eBay categories…</p>}
+          {d && (
+            <>
+              <label className="block space-y-1">
+                <span className="label">eBay category</span>
+                <select className="input" value={d.categoryId} onChange={(e) => load(e.target.value)}>
+                  {d.categories.map((c) => <option key={c.id} value={c.id}>{c.path}</option>)}
+                </select>
+              </label>
+              <div>
+                <span className="label">Item specifics (required ones are marked *)</span>
+                <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                  {d.aspects.map((a) => (
+                    <label key={a.name} className="block">
+                      <span className="text-xs text-zinc-600">{a.name}{a.required && <span className="text-red-600"> *</span>}</span>
+                      {!a.freeText && a.values.length ? (
+                        <select className="input" value={vals[a.name] ?? ""} onChange={(e) => setVals({ ...vals, [a.name]: e.target.value })}>
+                          <option value="">Choose…</option>
+                          {a.values.map((v) => <option key={v}>{v}</option>)}
+                        </select>
+                      ) : (
+                        <input className="input" list={`al-${a.name}`} value={vals[a.name] ?? ""} onChange={(e) => setVals({ ...vals, [a.name]: e.target.value })} />
+                      )}
+                      {a.freeText && a.values.length > 0 && <datalist id={`al-${a.name}`}>{a.values.slice(0, 50).map((v) => <option key={v} value={v} />)}</datalist>}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button className="btn-primary" disabled={!!busy || missing.length > 0 || dirty} onClick={publish}>{busy === "pub" ? "Publishing…" : `Publish for £${item.listings?.find((x) => x.platform === "ebay")?.price}`}</button>
+                <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
+                {missing.length > 0 && <span className="text-xs text-red-600">Fill in: {missing.join(", ")}</span>}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {err && <p className="text-sm text-red-700">{err}{/Connect your eBay|policies|postcode/i.test(err) && <> · <a className="underline" href="/settings">Open settings</a></>}</p>}
     </div>
   );
 }

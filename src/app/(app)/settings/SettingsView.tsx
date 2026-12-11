@@ -1,0 +1,122 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { CheckCircle2, CircleAlert, ExternalLink, Loader2, LogOut, Plug, ShieldCheck } from "lucide-react";
+import { PageHeader } from "@/components/ui";
+
+interface Status {
+  configured: boolean; connected: boolean; username: string | null; postcode: string;
+  policies: { names: Record<string, string> } | null; missing: string[]; error: string | null; lastSalesCheck: string | null;
+}
+
+const MSG: Record<string, [string, boolean]> = {
+  connected: ["eBay connected.", true],
+  declined: ["eBay sign-in was cancelled.", false],
+  state_mismatch: ["eBay sign-in expired. Please try again.", false],
+  error: ["eBay sign-in failed. Check your eBay keys and RuName, then try again.", false],
+  not_configured: ["Add EBAY_CLIENT_ID, EBAY_CLIENT_SECRET and EBAY_RUNAME to the server first.", false],
+};
+
+function Row({ ok, label, children }: { ok: boolean; label: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 py-3">
+      {ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /> : <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />}
+      <div className="min-w-0 flex-1"><div className="text-sm font-medium text-ink">{label}</div>{children && <div className="mt-1 text-sm text-zinc-500">{children}</div>}</div>
+    </div>
+  );
+}
+
+export default function SettingsView({ ai, ebayKeys, auth, appUrl }: { ai: boolean; ebayKeys: boolean; auth: boolean; appUrl: string }) {
+  const params = useSearchParams();
+  const flash = MSG[params.get("ebay") ?? ""];
+  const [s, setS] = useState<Status | null>(null);
+  const [postcode, setPostcode] = useState("");
+  const [postage, setPostage] = useState("3.49");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+
+  const load = async () => {
+    const j: Status = await (await fetch("/api/ebay/status")).json();
+    setS(j); setPostcode(j.postcode);
+  };
+  useEffect(() => { load(); }, []);
+
+  async function act(name: string, fn: () => Promise<Response>) {
+    setBusy(name); setErr("");
+    const res = await fn();
+    if (!res.ok) setErr((await res.json()).error ?? "Something went wrong");
+    await load(); setBusy("");
+  }
+  const post = (url: string, body?: unknown) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <PageHeader title="Settings" subtitle="Connections, eBay selling and your account." />
+      {flash && <div className={`rounded-xl p-3 text-sm ${flash[1] ? "bg-brand-50 text-brand-800" : "bg-amber-50 text-amber-800"}`}>{flash[0]}</div>}
+      {err && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</div>}
+
+      <section className="card p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-ink">eBay selling</h2>
+            <p className="text-sm text-zinc-500">Publish listings to eBay in one click, and mark items sold automatically when they sell there.</p>
+          </div>
+          {s?.connected ? (
+            <button className="btn-ghost" disabled={!!busy} onClick={() => act("disc", () => post("/api/ebay/disconnect"))}>Disconnect</button>
+          ) : (
+            <a className={`btn-primary ${s && !s.configured ? "pointer-events-none opacity-50" : ""}`} href="/api/ebay/connect"><Plug className="h-4 w-4" /> Connect eBay</a>
+          )}
+        </div>
+        {!s ? <Loader2 className="mt-4 h-5 w-5 animate-spin text-zinc-400" /> : (
+          <div className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100">
+            <Row ok={s.configured} label="eBay app keys">{s.configured ? "Client ID, secret and RuName are set." : "Add EBAY_CLIENT_ID, EBAY_CLIENT_SECRET and EBAY_RUNAME to the server's environment."}</Row>
+            <Row ok={s.connected} label={s.connected ? `Connected${s.username && s.username !== "connected" ? ` as ${s.username}` : ""}` : "Not connected"}>{!s.connected && "Sign in with eBay to let Vintify list and track sales for your account."}</Row>
+            {s.connected && (
+              <>
+                <Row ok={Boolean(s.postcode)} label="Item location">
+                  <div className="flex gap-2">
+                    <input className="input max-w-40" placeholder="Postcode" value={postcode} onChange={(e) => setPostcode(e.target.value)} />
+                    <button className="btn-ghost" disabled={!!busy || !postcode} onClick={() => act("pc", () => post("/api/ebay/status", { postcode }))}>Save</button>
+                  </div>
+                </Row>
+                <Row ok={Boolean(s.policies)} label="Postage, payment and returns policies">
+                  {s.policies ? (
+                    <span>Using {Object.entries(s.policies.names).map(([k, v]) => `${k}: “${v}”`).join(", ")}.</span>
+                  ) : (
+                    <div className="space-y-2">
+                      <p>eBay needs these to publish listings. Create them in eBay Seller Hub, or let Vintify create simple ones: Royal Mail 2nd Class, immediate payment, no returns.</p>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs">Postage £</span>
+                        <input className="input max-w-24" type="number" step="0.01" min="0" value={postage} onChange={(e) => setPostage(e.target.value)} />
+                        <button className="btn-ghost" disabled={!!busy} onClick={() => act("pol", () => post("/api/ebay/policies", { postage }))}>{busy === "pol" && <Loader2 className="h-4 w-4 animate-spin" />} Create policies</button>
+                      </div>
+                    </div>
+                  )}
+                  {s.error && <p className="mt-1 text-red-600">{s.error}</p>}
+                </Row>
+                <Row ok label="Sale detection">Vintify checks eBay for new orders every 30 minutes and flags your Vinted and Depop listings to remove. If an item sells on Vinted or Depop, Vintify ends the eBay listing for you.</Row>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="card p-6">
+        <h2 className="font-semibold text-ink">Connections</h2>
+        <div className="mt-2 divide-y divide-zinc-100">
+          <Row ok={ai} label="Claude AI (identify items, write listings)">{ai ? "Live" : "Demo mode: add ANTHROPIC_API_KEY."}</Row>
+          <Row ok={ebayKeys} label="eBay prices and deal finder">{ebayKeys ? "Live" : "Demo mode: add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET."}</Row>
+          <Row ok={Boolean(appUrl)} label="Public address">{appUrl ? <a className="inline-flex items-center gap-1 text-brand-700 hover:underline" href={appUrl}>{appUrl} <ExternalLink className="h-3.5 w-3.5" /></a> : "Set APP_URL (for example https://vintify.uk) so eBay can fetch your photos."}</Row>
+        </div>
+      </section>
+
+      <section className="card flex items-center justify-between gap-4 p-6">
+        <div className="flex items-center gap-3">
+          <ShieldCheck className="h-5 w-5 text-brand-600" />
+          <div><h2 className="font-semibold text-ink">Account</h2><p className="text-sm text-zinc-500">{auth ? "Password protected." : "No password set: anyone who can reach this app can use it."}</p></div>
+        </div>
+        {auth && <button className="btn-ghost" onClick={async () => { await post("/api/auth/logout"); window.location.href = "/"; }}><LogOut className="h-4 w-4" /> Sign out</button>}
+      </section>
+    </div>
+  );
+}

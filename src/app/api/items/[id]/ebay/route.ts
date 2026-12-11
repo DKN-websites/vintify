@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import { aspectsFor, EbayError, endListing, publishListing, suggestCategories } from "@/lib/ebay";
+import { parseEbayId } from "@/lib/ebay-sync";
+import { getItem, setPlatformStatus } from "@/lib/items";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
+type Ctx = { params: Promise<{ id: string }> };
+
+const fail = (e: unknown) => NextResponse.json({ error: (e as Error).message }, { status: e instanceof EbayError ? (e.status >= 500 ? 502 : e.status) : 500 });
+
+/** Category suggestions and item specifics for the chosen category. */
+export async function GET(req: Request, { params }: Ctx) {
+  const item = getItem((await params).id);
+  if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
+  try {
+    const categories = await suggestCategories(item.attributes);
+    const categoryId = new URL(req.url).searchParams.get("category") || categories[0]?.id;
+    const aspects = categoryId ? await aspectsFor(categoryId, item.attributes) : [];
+    return NextResponse.json({ categories, categoryId, aspects });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Publish (or update) the eBay listing. */
+export async function POST(req: Request, { params }: Ctx) {
+  const item = getItem((await params).id);
+  if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
+  if (item.status === "sold") return NextResponse.json({ error: "This item has already sold." }, { status: 409 });
+  const draft = item.listings?.find((l) => l.platform === "ebay");
+  if (!draft) return NextResponse.json({ error: "Write the listings first." }, { status: 400 });
+  const { categoryId, aspects } = await req.json();
+  if (!categoryId) return NextResponse.json({ error: "Choose a category." }, { status: 400 });
+  const base = (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");
+  if (!base.startsWith("https://")) return NextResponse.json({ error: "Publishing needs the app online at an https address (APP_URL), so eBay can fetch your photos." }, { status: 400 });
+  try {
+    const r = await publishListing({
+      sku: item.id, title: draft.title, description: draft.description, price: draft.price, categoryId,
+      aspects: aspects ?? {}, attrs: item.attributes,
+      imageUrls: item.photos.map((p) => `${base}/api/files/${p.enhanced_file ?? p.original_file}`),
+    });
+    return NextResponse.json(setPlatformStatus(item.id, "ebay", "listed", r.url, `${r.offerId}:${r.listingId}`));
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** End the eBay listing. */
+export async function DELETE(_: Request, { params }: Ctx) {
+  const item = getItem((await params).id);
+  const l = item?.platform_listings.find((x) => x.platform === "ebay");
+  const { offerId } = parseEbayId(l?.external_id ?? null);
+  if (!item || !offerId) return NextResponse.json({ error: "This item isn't listed on eBay through Vintify." }, { status: 400 });
+  try {
+    await endListing(offerId);
+    return NextResponse.json(setPlatformStatus(item.id, "ebay", "delisted"));
+  } catch (e) {
+    return fail(e);
+  }
+}

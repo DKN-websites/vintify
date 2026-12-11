@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { setPlatformStatus } from "@/lib/items";
+import { autoEndEbay } from "@/lib/ebay-sync";
 import { PLATFORMS, type Platform } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -9,7 +10,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!(PLATFORMS as readonly string[]).includes(platform) || !["listed", "sold", "delisted"].includes(action))
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   try {
-    return NextResponse.json(setPlatformStatus((await params).id, platform as Platform, action, url));
+    const id = (await params).id;
+    let item = setPlatformStatus(id, platform as Platform, action, url);
+    if (action === "sold" && platform !== "ebay" && (await autoEndEbay(id))) item = (await import("@/lib/items")).getItem(id)!;
+    return NextResponse.json(item);
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 409 });
   }

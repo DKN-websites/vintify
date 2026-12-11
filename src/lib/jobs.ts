@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { scanAll } from "./deals";
 import { notify } from "./notify";
+import { syncEbaySales } from "./ebay-sync";
 
 export const STALE_DAYS = Number(process.env.VINTIFY_STALE_DAYS || 14);
 
@@ -19,7 +20,11 @@ export function checkStaleListings() {
 }
 
 export async function runJobs() {
+  const sales = await syncEbaySales().catch((e) => {
+    notify("system", "Couldn't check eBay for sales", (e as Error).message, "/settings", `salesfail:${new Date().toISOString().slice(0, 13)}`);
+    return 0;
+  });
   const deals = await scanAll();
   const stale = checkStaleListings();
-  return { deals, stale };
+  return { sales, deals, stale };
 }
