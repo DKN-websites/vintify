@@ -128,14 +128,14 @@ export default function DealsView({ initialWatches, initialDeals, live }: { init
                 {f === "all" ? `All deals · ${deals.filter((d) => d.status !== "dismissed").length}` : REASON[f].label}
               </button>
             ))}
-            <div className="ml-auto flex gap-2">
+            <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
               {watches.length > 1 && (
-                <select className="input h-9 w-auto" value={watchFilter} onChange={(e) => setWatchFilter(e.target.value)}>
+                <select className="input h-9 flex-1 sm:w-auto sm:flex-none" value={watchFilter} onChange={(e) => setWatchFilter(e.target.value)}>
                   <option value="all">All searches</option>
                   {watches.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </select>
               )}
-              <select className="input h-9 w-auto" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
+              <select className="input h-9 flex-1 sm:w-auto sm:flex-none" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
                 {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>

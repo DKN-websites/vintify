@@ -36,7 +36,7 @@ export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) 
           <div className="grid h-full place-items-center text-zinc-300"><div className="flex flex-col items-center gap-1"><Shirt className="h-10 w-10" strokeWidth={1.25} /><span className="text-xs text-zinc-400">{d.source === "demo" ? "Sample deal" : "No photo"}</span></div></div>
         )}
         <span className={`absolute top-3 left-3 rounded-lg px-2 py-1 text-xs font-semibold shadow-soft ${tone}`} title="Deal score out of 100">Score {d.score}</span>
-        <span className="absolute top-3 right-3 rounded-lg bg-white/95 px-2 py-1 text-xs font-medium text-zinc-700 shadow-soft">eBay · {ago(d.listed_at ?? d.found_at)}</span>
+        <span className="absolute top-3 right-3 rounded-lg bg-white/95 px-2 py-1 text-xs font-medium text-zinc-700 shadow-soft">{ago(d.listed_at ?? d.found_at)}</span>
       </div>
       <div className="flex flex-1 flex-col p-4">
         <div className="line-clamp-2 min-h-10 text-sm font-medium text-ink">{d.title}</div>
@@ -47,7 +47,7 @@ export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) 
           <div><div className="text-[11px] text-zinc-500">Profit</div><div className="text-sm font-semibold text-brand-700">£{d.est_profit.toFixed(2)}</div></div>
         </div>
         <div className="mt-4 flex items-center gap-1.5">
-          <a href={d.url} target="_blank" rel="noreferrer" className="btn-dark btn-sm min-w-0 flex-1"><ExternalLink className="h-3.5 w-3.5" /> View</a>
+          <a href={d.url} target="_blank" rel="noreferrer" className="btn-dark btn-sm min-w-0 flex-1 px-2"><ExternalLink className="h-3.5 w-3.5" /> View</a>
           {d.status === "saved" ? (
             <button onClick={() => set("new")} className="btn-ghost btn-sm w-8 px-0 text-brand-700" title="Remove from saved"><BookmarkCheck className="h-4 w-4" /></button>
           ) : d.status === "new" ? (
