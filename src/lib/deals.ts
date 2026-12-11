@@ -89,7 +89,7 @@ export function misspellings(query: string): string[] {
 }
 
 // ---------------- scoring ----------------
-function score(price: number, est: number, reasons: DealReason[]) {
+export function score(price: number, est: number, reasons: DealReason[]) {
   const profit = est - price - RESALE_POSTAGE - resaleFee(est);
   const margin = est ? profit / est : 0;
   // A 50% margin after all costs is an excellent flip and earns the full 70 base points
@@ -109,7 +109,7 @@ function analyse(s: EbaySummary, brandWords: string[], viaTypo: boolean): DealRe
   return r;
 }
 
-function insertDeal(d: Omit<Deal, "id" | "found_at" | "status">) {
+export function insertDeal(d: Omit<Deal, "id" | "found_at" | "status">) {
   const res = db.prepare(
     `INSERT OR IGNORE INTO deals (id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

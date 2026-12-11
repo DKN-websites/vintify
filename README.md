@@ -75,10 +75,22 @@ Photos are served to eBay from `APP_URL/api/files/...`, so posting only works on
 
 The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (health check on `/api/health`). Data lives in SQLite and on disk, so the service needs a **volume mounted at `/data`** and **one replica**. Required variables: `VINTIFY_PASSWORD`, `SESSION_SECRET`, `APP_URL`; then add the Claude and eBay keys from `.env.example`. Background jobs run inside the server; on serverless hosts call `POST /api/jobs` with `Authorization: Bearer $CRON_SECRET` instead.
 
+## Browser extension for Vinted and Depop
+
+Vinted and Depop have no public API and ban bots, so Vintify works with them through a Chrome extension (`extension/`) that acts only when you click, on the page you have open. It never opens hidden tabs, browses in the background or presses Post for you.
+
+- **Fill from Vintify** (sell page): adds the photos and fills title, description and price. Brand, size, condition, colour and category use the sites' own pickers, so the panel shows each value with a Copy button.
+- **Score deals** (any search or shop page): reads the listings on screen, estimates resale from eBay comparables, shows profit and a score on each card, and saves good ones to Deals.
+- **Sync sold items** (your sold/orders page): matches sales to your items. You tick the real ones, Vintify marks them sold, ends the eBay listing if connected, and alerts you to remove it elsewhere.
+
+Install: Settings → Browser extension → Download (served from `/vintify-extension.zip`, built by `npm run ext:zip` before every build). Unzip, open `chrome://extensions`, turn on Developer mode, Load unpacked. Then click the icon and paste your address and the extension key from Settings. The API lives under `/api/ext/*` and only accepts that key.
+
+Page layouts on Vinted and Depop change, so the form and card readers use labels and links rather than fixed CSS classes. If something stops filling, the Copy buttons still work.
+
 ## Platform rules (important)
 
 - **eBay**: official APIs exist for searching (Browse), and for listing, revising and ending items (Sell Inventory API, needs the seller to sign in with eBay OAuth). Fully automatable within terms.
-- **Vinted and Depop**: no public listing or search API, and their terms prohibit bots, scrapers and automated posting. Automating them risks a permanent ban. Vintify therefore *prepares* everything and the seller pastes it in (about 30 seconds per listing). Depop has a selling API for approved business partners; it's worth applying once volume justifies it.
+- **Vinted and Depop**: no public listing or search API, and their terms prohibit bots, scrapers and automated posting. Automating them risks a permanent ban. Vintify therefore *prepares* everything and the browser extension fills it in while the seller watches and presses Post. Depop has a selling API for approved business partners; it's worth applying once volume justifies it.
 - Fees and limits in `platforms.ts` are estimates; check them against each platform's help pages.
 
 ## Roadmap

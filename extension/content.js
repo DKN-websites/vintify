@@ -1,0 +1,393 @@
+// Vintify content script for Vinted and Depop.
+//
+// Rules it follows (so your accounts stay safe):
+//  - Does nothing until you click the Vintify button.
+//  - Only reads or fills the page you already have open. No hidden tabs, no background browsing,
+//    no extra requests to Vinted or Depop.
+//  - Never presses "Upload" / "Post" for you: you check the form and post it yourself.
+
+(() => {
+  if (window.__vintify) return;
+  window.__vintify = true;
+
+  const PLATFORM = location.hostname.includes("depop") ? "depop" : "vinted";
+  const PNAME = PLATFORM === "depop" ? "Depop" : "Vinted";
+  const MAX_PHOTOS = PLATFORM === "depop" ? 8 : 20;
+
+  // ---------- messaging ----------
+  const send = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => res(r ?? { ok: false, data: { error: chrome.runtime.lastError?.message || "Extension error" } })));
+  const api = (path, body) => send({ type: "api", path, method: body ? "POST" : "GET", body });
+
+  // ---------- page type ----------
+  const ITEM_HREF = PLATFORM === "depop" ? /\/products\/[^/?#]+\/?$/ : /\/items\/\d+/;
+  function pageKind() {
+    const p = location.pathname;
+    if (/\/items\/new|\/products\/create|\/sell(\/|$)/.test(p)) return "sell";
+    if (/my_orders|sold|sales|sellinghub/.test(p)) return "sold";
+    return "browse";
+  }
+
+  // ---------- UI (shadow DOM so the page's styles can't clash) ----------
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483646;";
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = `
+  <style>
+    :host { all: initial; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+    .fab { display:flex; align-items:center; gap:8px; padding:10px 16px; border:0; border-radius:999px; background:#059669; color:#fff; font-size:14px; font-weight:600; cursor:pointer; box-shadow:0 8px 24px rgba(5,150,105,.35); }
+    .fab:hover { background:#047857; }
+    .fab b { display:grid; place-items:center; width:22px; height:22px; border-radius:7px; background:#fff; color:#059669; font-size:13px; }
+    .panel { position:absolute; right:0; bottom:56px; width:360px; max-height:72vh; display:none; flex-direction:column; background:#fff; color:#18181b; border:1px solid #e4e4e7; border-radius:16px; box-shadow:0 20px 50px rgba(0,0,0,.18); overflow:hidden; font-size:14px; }
+    .panel.open { display:flex; }
+    .head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:#064e3b; color:#fff; font-weight:600; }
+    .head button { background:none; border:0; color:#a7f3d0; font-size:18px; cursor:pointer; line-height:1; }
+    .body { padding:12px 14px; overflow:auto; }
+    .muted { color:#71717a; font-size:13px; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; width:100%; margin-top:8px; padding:9px 12px; border:1px solid #e4e4e7; border-radius:10px; background:#fff; color:#18181b; font-size:14px; font-weight:600; cursor:pointer; }
+    .btn:hover { background:#f4f4f5; }
+    .btn.primary { background:#059669; border-color:#059669; color:#fff; }
+    .btn.primary:hover { background:#047857; }
+    .btn:disabled { opacity:.55; cursor:default; }
+    .item { display:flex; gap:10px; align-items:center; width:100%; padding:8px; margin-top:6px; border:1px solid #e4e4e7; border-radius:12px; background:#fff; text-align:left; cursor:pointer; }
+    .item:hover { border-color:#10b981; background:#ecfdf5; }
+    .item img, .item .ph { width:44px; height:44px; flex:none; border-radius:8px; object-fit:cover; background:#f4f4f5; }
+    .item .t { font-weight:600; font-size:13px; line-height:1.3; }
+    .item .s { color:#71717a; font-size:12px; }
+    .pill { display:inline-block; padding:1px 7px; border-radius:999px; background:#ecfdf5; color:#047857; font-size:11px; font-weight:600; }
+    .row { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #f4f4f5; font-size:13px; }
+    .row:last-child { border-bottom:0; }
+    .row .k { width:84px; flex:none; color:#71717a; }
+    .row .v { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ok { color:#059669; font-weight:700; } .warn { color:#d97706; font-weight:700; }
+    .copy { flex:none; padding:3px 8px; border:1px solid #e4e4e7; border-radius:7px; background:#fff; font-size:12px; cursor:pointer; }
+    .err { margin-top:8px; padding:8px 10px; border-radius:10px; background:#fef2f2; color:#b91c1c; font-size:13px; }
+    .note { margin-top:8px; padding:8px 10px; border-radius:10px; background:#f4f4f5; color:#3f3f46; font-size:12px; }
+    label.chk { display:flex; gap:8px; align-items:flex-start; padding:7px 0; border-bottom:1px solid #f4f4f5; font-size:13px; cursor:pointer; }
+    input[type=search] { width:100%; padding:8px 10px; border:1px solid #d4d4d8; border-radius:10px; font-size:13px; }
+  </style>
+  <div class="panel" part="panel"><div class="head"><span>Vintify · ${PNAME}</span><button title="Close">×</button></div><div class="body"></div></div>
+  <button class="fab"><b>V</b>Vintify</button>`;
+  document.documentElement.appendChild(host);
+
+  const panel = root.querySelector(".panel");
+  const body = root.querySelector(".body");
+  root.querySelector(".fab").onclick = () => { panel.classList.toggle("open"); if (panel.classList.contains("open")) home(); };
+  root.querySelector(".head button").onclick = () => panel.classList.remove("open");
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = (n) => `£${Number(n).toFixed(2).replace(/\.00$/, "")}`;
+  const set = (html) => { body.innerHTML = html; };
+  const error = (msg) => `<div class="err">${esc(msg)}</div>`;
+
+  function home() {
+    const kind = pageKind();
+    const hint = {
+      sell: `You're on the ${PNAME} sell page. Pick one of your Vintify items to fill the form.`,
+      sold: `You're on your sales page. Vintify can find items that sold here and tell you where to remove them.`,
+      browse: `Score the listings on this page against recent resale prices. Only what's on screen is read.`,
+    }[kind];
+    set(`<div class="muted">${hint}</div>
+      <button class="btn ${kind === "sell" ? "primary" : ""}" data-a="fill">Fill this form from Vintify</button>
+      <button class="btn ${kind === "browse" ? "primary" : ""}" data-a="score">Score deals on this page</button>
+      <button class="btn ${kind === "sold" ? "primary" : ""}" data-a="sold">Sync sold items from this page</button>`);
+    body.querySelector('[data-a="fill"]').onclick = pickItem;
+    body.querySelector('[data-a="score"]').onclick = scoreDeals;
+    body.querySelector('[data-a="sold"]').onclick = syncSold;
+  }
+  const back = () => `<button class="btn" data-back>← Back</button>`;
+  const wireBack = () => body.querySelectorAll("[data-back]").forEach((b) => (b.onclick = home));
+
+  // ======================================================================
+  // 1. Fill the sell form
+  // ======================================================================
+  async function pickItem() {
+    set(`<div class="muted">Loading your items…</div>`);
+    const r = await api(`/api/ext/items?platform=${PLATFORM}`);
+    if (!r.ok) return set(error(r.data.error) + back()), wireBack();
+    const items = r.data.items;
+    if (!items.length) return set(`<div class="muted">No items with a ${PNAME} listing yet. In Vintify, open an item and generate listings first.</div>${back()}`), wireBack();
+    const draw = (q = "") => {
+      const list = items.filter((i) => !q || `${i.name} ${i.title}`.toLowerCase().includes(q.toLowerCase()));
+      body.querySelector(".list").innerHTML = list.map((i) => `
+        <button class="item" data-id="${esc(i.id)}">
+          ${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : `<div class="ph"></div>`}
+          <div style="min-width:0"><div class="t">${esc(i.title)}</div><div class="s">${money(i.price)} · ${esc(i.size || "no size")} ${i.live ? `<span class="pill">already live</span>` : ""}</div></div>
+        </button>`).join("") || `<div class="muted" style="margin-top:8px">No match.</div>`;
+      body.querySelectorAll(".item").forEach((b) => (b.onclick = () => fill(items.find((i) => i.id === b.dataset.id))));
+    };
+    set(`<input type="search" placeholder="Search your items" /><div class="list"></div>${back()}`);
+    body.querySelector("input").oninput = (e) => draw(e.target.value);
+    draw();
+    wireBack();
+  }
+
+  // React/Vue ignore plain .value writes, so use the native setter and fire the events they listen to.
+  function setValue(el, value) {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    el.dispatchEvent(new Event("blur", { bubbles: true }));
+  }
+  const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  function describe(el) {
+    const bits = [el.name, el.id, el.placeholder, el.getAttribute("aria-label"), el.getAttribute("data-testid")];
+    if (el.id) { const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) bits.push(l.textContent); }
+    const wrap = el.closest("label"); if (wrap) bits.push(wrap.textContent);
+    const by = el.getAttribute("aria-labelledby"); if (by) by.split(" ").forEach((id) => bits.push(document.getElementById(id)?.textContent));
+    let p = el.parentElement;
+    for (let i = 0; i < 3 && p; i++, p = p.parentElement) { const t = p.querySelector("label, h2, h3, span"); if (t && t.textContent.length < 40) { bits.push(t.textContent); break; } }
+    return bits.filter(Boolean).join(" ").toLowerCase();
+  }
+  function findField(re, { textarea = false, exclude } = {}) {
+    const els = [...document.querySelectorAll(textarea ? "textarea" : "input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=submit])")].filter(visible);
+    return els.find((el) => { const d = describe(el); return re.test(d) && !(exclude && exclude.test(d)); }) || null;
+  }
+  function findSelect(re) {
+    return [...document.querySelectorAll("select")].filter(visible).find((s) => re.test(describe(s))) || null;
+  }
+  function chooseOption(select, value) {
+    const v = value.toLowerCase();
+    const opt = [...select.options].find((o) => o.text.trim().toLowerCase() === v) || [...select.options].find((o) => o.text.toLowerCase().includes(v));
+    if (!opt) return false;
+    select.value = opt.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
+  async function addPhotos(urls) {
+    const input = [...document.querySelectorAll('input[type=file]')].find((i) => !i.accept || /image|jpe?g|png/.test(i.accept));
+    if (!input) return { ok: false, why: "No photo upload box found on this page." };
+    const files = [];
+    for (const [n, url] of urls.slice(0, MAX_PHOTOS).entries()) {
+      const r = await send({ type: "image", url });
+      if (!r.ok) continue;
+      const bytes = Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0));
+      files.push(new File([bytes], `vintify-${n + 1}.jpg`, { type: r.type }));
+    }
+    if (!files.length) return { ok: false, why: "Couldn't download the photos from Vintify." };
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    try {
+      input.files = dt.files;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch {}
+    // Some uploaders only react to a drop, so offer the files that way too.
+    const zone = input.closest("[class*=drop], [class*=upload], [class*=photo], label, div");
+    if (zone && (!input.files || !input.files.length)) {
+      for (const type of ["dragenter", "dragover", "drop"]) zone.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }
+    return { ok: true, count: files.length };
+  }
+
+  async function fill(item) {
+    set(`<div class="muted">Filling the form with “${esc(item.title)}”…</div>`);
+    const results = [];
+    const photo = await addPhotos(item.photos);
+    results.push(["Photos", photo.ok ? `${photo.count} added` : photo.why, photo.ok, null]);
+
+    const text = (label, re, value, opts) => {
+      if (!value) return;
+      const el = findField(re, opts);
+      if (el) { setValue(el, String(value)); results.push([label, String(value), true, null]); }
+      else results.push([label, String(value), false, String(value)]);
+    };
+    text("Title", /title|name of (the )?item/, item.title, { exclude: /search/ });
+    const desc = findField(/descri|tell buyers|about (this|the) item/, { textarea: true }) || document.querySelector("textarea");
+    if (desc && visible(desc)) { setValue(desc, item.description); results.push(["Description", "filled", true, null]); }
+    else results.push(["Description", "copy and paste it", false, item.description]);
+    text("Price", /price/, String(item.price), { exclude: /search|shipping|postage/ });
+
+    // Brand, size, condition, colour, category are pickers on both sites. Fill a plain field or
+    // dropdown if there is one, otherwise show the value to copy.
+    for (const [label, re, value] of [["Brand", /brand/, item.brand], ["Size", /\bsize/, item.size], ["Condition", /condition/, item.condition], ["Colour", /colou?r/, item.colour], ["Category", /categor/, item.category], ["Parcel", /parcel|package size/, item.parcel]]) {
+      if (!value) continue;
+      const sel = findSelect(re);
+      if (sel && chooseOption(sel, value)) { results.push([label, value, true, null]); continue; }
+      const el = findField(re, { exclude: /search/ });
+      if (el && label === "Brand") { setValue(el, value); results.push([label, `${value} (pick it from the list)`, false, value]); continue; }
+      results.push([label, value, false, value]);
+    }
+
+    set(`
+      <div style="font-weight:600">${esc(item.title)}</div>
+      <div class="muted" style="margin-bottom:6px">${money(item.price)}</div>
+      ${results.map(([k, v, ok, copy], i) => `
+        <div class="row"><span class="${ok ? "ok" : "warn"}">${ok ? "✓" : "!"}</span><span class="k">${esc(k)}</span><span class="v" title="${esc(v)}">${esc(v)}</span>
+        ${copy ? `<button class="copy" data-copy="${i}">Copy</button>` : ""}</div>`).join("")}
+      <div class="note">Fields marked ! need one click from you (${PNAME}'s pickers). Check everything, then press ${PNAME}'s own Upload/Post button.</div>
+      <button class="btn primary" data-posted>I've posted it: mark as live on ${PNAME}</button>
+      ${back()}`);
+    body.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => {
+      await navigator.clipboard.writeText(results[+b.dataset.copy][3]);
+      b.textContent = "Copied";
+      setTimeout(() => (b.textContent = "Copy"), 1200);
+    }));
+    const posted = body.querySelector("[data-posted]");
+    posted.onclick = async () => {
+      posted.disabled = true;
+      const url = ITEM_HREF.test(location.pathname) ? location.href : null;
+      const r = await api(`/api/ext/items/${encodeURIComponent(item.id)}/listed`, { platform: PLATFORM, url });
+      posted.textContent = r.ok ? `✓ Marked live on ${PNAME}` : r.data.error;
+    };
+    wireBack();
+  }
+
+  // ======================================================================
+  // Reading listing cards on the page that's on screen
+  // ======================================================================
+  function itemAnchors() {
+    const seen = new Map();
+    for (const a of document.querySelectorAll("a[href]")) {
+      let u;
+      try { u = new URL(a.href); } catch { continue; }
+      if (u.hostname !== location.hostname || !ITEM_HREF.test(u.pathname) || !visible(a)) continue;
+      const key = u.origin + u.pathname;
+      if (!seen.has(key)) seen.set(key, a);
+    }
+    return [...seen.entries()];
+  }
+  function cardFor(a, href) {
+    let el = a;
+    while (el.parentElement && el.parentElement !== document.body) {
+      const p = el.parentElement;
+      const others = [...p.querySelectorAll("a[href]")].some((x) => { try { const u = new URL(x.href); return ITEM_HREF.test(u.pathname) && u.origin + u.pathname !== href; } catch { return false; } });
+      if (others) break;
+      el = p;
+    }
+    return el;
+  }
+  const PRICE = /£\s?(\d{1,5}(?:[.,]\d{1,2})?)/;
+  const PRICE_ALL = /£\s?\d{1,5}(?:[.,]\d{1,2})?(\s*incl\.?)?/g;
+  function readCard(href, a) {
+    const card = cardFor(a, href);
+    const text = card.innerText || "";
+    const m = text.match(PRICE);
+    const img = card.querySelector("img");
+    const alt = img?.alt || "";
+    let title = a.getAttribute("title") || "";
+    let brand = (alt.match(/brand:\s*([^,]+)/i) || [])[1] || "";
+    const size = (alt.match(/size:\s*([^,]+)/i) || [])[1] || "";
+    if (!title && alt) title = alt.split(/,\s*(brand|condition|size):/i)[0];
+    const own = (a.innerText || "").replace(PRICE_ALL, " ").trim();
+    if (!title && own.length > 3) title = own.split("\n").sort((x, y) => y.length - x.length)[0];
+    if (!title) title = text.split("\n").map((s) => s.replace(PRICE_ALL, " ").trim()).filter((s) => s.length > 3).sort((x, y) => y.length - x.length)[0] || "";
+    if (PLATFORM === "depop" && title.length < 12) {
+      const slug = new URL(href).pathname.split("/").filter(Boolean).pop() || "";
+      const words = slug.split("-").slice(1).filter((w) => !/^[0-9a-f]{3,}$/.test(w));
+      title = [title, words.join(" ")].filter(Boolean).join(" ");
+      if (!brand) brand = text.split("\n").map((s) => s.trim()).find((s) => s && !PRICE.test(s) && s.length < 25) || "";
+    }
+    const id = PLATFORM === "vinted" ? (href.match(/\/items\/(\d+)/) || [])[1] : new URL(href).pathname.split("/").filter(Boolean).pop();
+    return { card, listing: { id: id || href, title: title.trim().slice(0, 290), price: m ? parseFloat(m[1].replace(",", ".")) : 0, url: href, image: img?.currentSrc || img?.src || null, brand: brand.trim().slice(0, 90) || null, size: size.trim().slice(0, 40) || null } };
+  }
+
+  // ======================================================================
+  // 2. Score deals on this page
+  // ======================================================================
+  async function scoreDeals() {
+    const cards = itemAnchors().map(([href, a]) => readCard(href, a)).filter((c) => c.listing.price > 0 && c.listing.title);
+    if (!cards.length) return set(`<div class="muted">No listings with prices found on screen. Open a search results page, scroll so the items load, and try again.</div>${back()}`), wireBack();
+    set(`<div class="muted">Checking ${cards.length} listing${cards.length > 1 ? "s" : ""} against resale prices…</div>`);
+    const r = await api("/api/ext/score", { platform: PLATFORM, listings: cards.map((c) => c.listing) });
+    if (!r.ok) return set(error(r.data.error) + back()), wireBack();
+    const byId = new Map(r.data.results.map((x) => [x.id, x]));
+    document.querySelectorAll(".vintify-badge").forEach((b) => b.remove());
+    const ranked = [];
+    for (const c of cards) {
+      const s = byId.get(c.listing.id);
+      if (!s) continue;
+      ranked.push({ ...c, s });
+      badge(c, s);
+    }
+    ranked.sort((a, b) => b.s.score - a.s.score);
+    const good = ranked.filter((x) => x.s.score >= 40);
+    const demo = r.data.results.some((x) => x.demo);
+    set(`
+      <div style="font-weight:600">${good.length} good deal${good.length === 1 ? "" : "s"} out of ${ranked.length}</div>
+      <div class="muted">Scores are now shown on each listing. Profit is after postage and fees.</div>
+      ${demo ? `<div class="note">Demo estimates: add your eBay keys to Vintify for real resale prices.</div>` : ""}
+      ${ranked.slice(0, 12).map((x, i) => `
+        <div class="item" style="cursor:default">
+          ${x.listing.image ? `<img src="${esc(x.listing.image)}" alt="">` : `<div class="ph"></div>`}
+          <div style="min-width:0;flex:1"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.listing.title)}</div>
+          <div class="s">${money(x.listing.price)} → resells ~${money(x.s.est_resale)} · <b style="color:${x.s.profit > 0 ? "#047857" : "#b91c1c"}">${x.s.profit >= 0 ? "+" : "-"}${money(Math.abs(x.s.profit))}</b> · ${x.s.score}/100</div></div>
+          <button class="copy" data-save="${i}">Save</button>
+        </div>`).join("")}
+      ${back()}`);
+    body.querySelectorAll("[data-save]").forEach((b) => (b.onclick = () => save(ranked[+b.dataset.save].listing, b)));
+    wireBack();
+  }
+  async function save(listing, btn) {
+    btn.disabled = true;
+    const r = await api("/api/ext/deals", { platform: PLATFORM, listing });
+    btn.textContent = r.ok ? "Saved ✓" : "Error";
+    if (!r.ok) btn.title = r.data.error;
+  }
+  function badge(c, s) {
+    const el = document.createElement("div");
+    el.className = "vintify-badge";
+    const colour = s.score >= 60 ? "#059669" : s.score >= 40 ? "#d97706" : "#71717a";
+    el.style.cssText = `position:absolute;top:6px;left:6px;z-index:5;display:flex;gap:6px;align-items:center;padding:4px 8px;border-radius:999px;background:${colour};color:#fff;font:600 12px/1.2 -apple-system,Segoe UI,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);`;
+    el.textContent = s.est_resale ? `${s.profit >= 0 ? "+" : "-"}£${Math.abs(Math.round(s.profit))} · ${s.score}/100` : "no data";
+    if (s.score >= 40) {
+      const b = document.createElement("button");
+      b.textContent = "Save";
+      b.style.cssText = "border:0;border-radius:999px;padding:2px 8px;background:#fff;color:#065f46;font:600 11px sans-serif;cursor:pointer;";
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); save(c.listing, b); };
+      el.appendChild(b);
+    }
+    if (getComputedStyle(c.card).position === "static") c.card.style.position = "relative";
+    c.card.appendChild(el);
+  }
+
+  // ======================================================================
+  // 3. Sync sold items from your own sales page
+  // ======================================================================
+  function soldEntries() {
+    const fromLinks = itemAnchors().map(([href, a]) => { const { listing } = readCard(href, a); return { title: listing.title, url: href, id: listing.id }; });
+    if (fromLinks.length) return fromLinks;
+    // Order lists don't always link to the item, so fall back to rows that show a price.
+    const rows = [...document.querySelectorAll("main li, main [role=row], main article, main a, li, article")]
+      .filter((el) => visible(el) && PRICE.test(el.innerText || "") && (el.innerText || "").length < 400)
+      .filter((el, _, all) => !all.some((o) => o !== el && el.contains(o)));
+    return rows.map((el) => {
+      const lines = el.innerText.split("\n").map((s) => s.trim()).filter((s) => s && !PRICE.test(s) && s.length > 3);
+      return { title: lines.sort((a, b) => b.length - a.length)[0] || "", url: null, id: null };
+    }).filter((e) => e.title).slice(0, 100);
+  }
+
+  async function syncSold() {
+    const entries = soldEntries();
+    if (!entries.length) return set(`<div class="muted">No sold items found on screen. Open your ${PNAME} sold items or orders page and scroll so they load.</div>${back()}`), wireBack();
+    set(`<div class="muted">Matching ${entries.length} sale${entries.length > 1 ? "s" : ""} to your Vintify items…</div>`);
+    const r = await api("/api/ext/sold/match", { platform: PLATFORM, entries });
+    if (!r.ok) return set(error(r.data.error) + back()), wireBack();
+    const matches = r.data.matches.filter((m) => m.match);
+    const fresh = matches.filter((m) => !m.match.already_sold);
+    if (!fresh.length) return set(`<div class="muted">${matches.length ? "Everything here is already marked sold in Vintify." : `None of the ${entries.length} items here match your Vintify items.`}</div>${back()}`), wireBack();
+    set(`
+      <div style="font-weight:600">${fresh.length} new sale${fresh.length > 1 ? "s" : ""} found</div>
+      <div class="muted">Tick the ones that really sold. Vintify marks them sold and tells you where to remove them${fresh.some((m) => m.match.live_elsewhere.includes("ebay")) ? " (and ends eBay listings for you if eBay is connected)" : ""}.</div>
+      ${fresh.map((m, i) => `
+        <label class="chk"><input type="checkbox" data-i="${i}" ${m.match.confidence >= 0.8 ? "checked" : ""}>
+          <span><b>${esc(m.match.name)}</b><br><span class="muted">On ${PNAME}: “${esc(m.title)}”${m.match.live_elsewhere.length ? ` · still live on ${esc(m.match.live_elsewhere.join(", "))}` : ""}${m.match.confidence < 0.8 ? " · check this match" : ""}</span></span></label>`).join("")}
+      <button class="btn primary" data-go>Mark sold and alert me</button>
+      ${back()}`);
+    const go = body.querySelector("[data-go]");
+    go.onclick = async () => {
+      const ids = [...body.querySelectorAll("input[type=checkbox]:checked")].map((c) => fresh[+c.dataset.i].match.id);
+      if (!ids.length) return;
+      go.disabled = true;
+      const res = await api("/api/ext/sold/confirm", { platform: PLATFORM, ids });
+      if (!res.ok) return set(error(res.data.error) + back()), wireBack();
+      set(`<div style="font-weight:600">✓ ${res.data.done.length} marked sold</div>
+        ${res.data.done.map((d) => `<div class="row"><span class="ok">✓</span><span class="v">${esc(d.name)}${d.endedOnEbay ? " · eBay listing ended" : ""}</span></div>`).join("")}
+        <div class="note">Check Vintify's notifications for anything still live on another site, and remove it there.</div>${back()}`);
+      wireBack();
+    };
+    wireBack();
+  }
+})();

@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { absUrl } from "@/lib/url";
 import { COOKIE, authConfigured, authRequired, verifySession } from "@/lib/session";
 
-/** Public: the landing page, login, photo files (eBay must fetch them), health, cron and eBay's webhook. */
-const PUBLIC = [/^\/$/, /^\/login$/, /^\/api\/auth\//, /^\/api\/files\//, /^\/api\/health$/, /^\/api\/jobs$/, /^\/api\/ebay\/account-deletion$/];
+/** Public: landing, login, photo files (eBay must fetch them), health, cron, eBay webhook, and the extension API (checks its own key). */
+const PUBLIC = [/^\/$/, /^\/login$/, /^\/api\/auth\//, /^\/api\/files\//, /^\/api\/health$/, /^\/api\/jobs$/, /^\/api\/ebay\/account-deletion$/, /^\/api\/ext\//];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, CircleAlert, ExternalLink, Loader2, LogOut, Plug, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/ui";
+import ExtensionCard from "@/components/ExtensionCard";
 
 interface Status {
   configured: boolean; connected: boolean; username: string | null; postcode: string;
@@ -100,6 +101,8 @@ export default function SettingsView({ ai, ebayKeys, auth, appUrl }: { ai: boole
           </div>
         )}
       </section>
+
+      <ExtensionCard appUrl={appUrl} />
 
       <section className="card p-6">
         <h2 className="font-semibold text-ink">Connections</h2>

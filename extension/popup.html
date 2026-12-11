@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { width: 320px; margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; color: #18181b; }
+  header { display: flex; align-items: center; gap: 8px; padding: 14px 16px; background: #064e3b; color: #fff; font-weight: 600; }
+  header img { width: 22px; height: 22px; border-radius: 6px; }
+  main { padding: 14px 16px 16px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: #52525b; margin: 10px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 8px; font: inherit; }
+  input:focus { outline: 2px solid #10b981; border-color: transparent; }
+  button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 8px; background: #059669; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  #status { margin-top: 10px; font-size: 13px; }
+  .ok { color: #047857; } .bad { color: #b91c1c; }
+  .help { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f4f4f5; font-size: 12px; color: #71717a; }
+  .help b { color: #3f3f46; }
+</style>
+</head>
+<body>
+  <header><img src="icons/48.png" alt="" /> Vintify</header>
+  <main>
+    <label for="base">Your Vintify address</label>
+    <input id="base" placeholder="https://vintify.uk" autocomplete="off" />
+    <label for="key">Extension key (Vintify → Settings)</label>
+    <input id="key" placeholder="vfy_..." autocomplete="off" type="password" />
+    <button id="save">Save and test</button>
+    <div id="status"></div>
+    <div class="help">
+      Open Vinted or Depop and click the green <b>Vintify</b> button at the bottom right:<br />
+      <b>Sell page</b>: fill the form from one of your items.<br />
+      <b>Search results</b>: score the deals on screen.<br />
+      <b>Your sold items</b>: sync sales and get delist alerts.
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "ext:zip": "node scripts/zip-extension.mjs",
+    "prebuild": "node scripts/zip-extension.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
