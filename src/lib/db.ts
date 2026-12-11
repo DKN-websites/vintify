@@ -11,6 +11,7 @@ const g = globalThis as unknown as { __vintifyDb?: Database.Database };
 
 function open() {
   const db = new Database(path.join(DATA_DIR, "vintify.db"));
+  db.pragma("busy_timeout = 15000");
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(`
@@ -91,9 +92,12 @@ function open() {
 
 /** Schema changes for accounts and subscriptions (PRAGMA user_version tracks what has run). */
 function migrate(db: Database.Database) {
-  const v = db.pragma("user_version", { simple: true }) as number;
-  if (v < 1) {
+  // Several processes (e.g. Next build workers) can open the DB at once.
+  // Take the write lock first, then re-check the version so only one applies the migration.
+  {
     db.transaction(() => {
+      const v = db.pragma("user_version", { simple: true }) as number;
+      if (v >= 1) return;
       db.exec(`
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY,
@@ -171,7 +175,7 @@ function migrate(db: Database.Database) {
         CREATE INDEX notifications_user ON notifications(user_id, created_at DESC);
       `);
       db.pragma("user_version = 1");
-    })();
+    }).immediate();
   }
 }
 
