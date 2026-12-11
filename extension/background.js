@@ -35,8 +35,27 @@ async function image({ url }) {
   return { ok: true, type: blob.type || "image/jpeg", b64: btoa(bin) };
 }
 
+// Fakeometer: download the photos of the listing you're viewing (only image CDN hosts) and send them to Vintify.
+const PHOTO_HOSTS = /(^|\.)(vinted\.net|depop\.com)$/;
+async function check({ photos, body }) {
+  const images = [];
+  for (const url of (photos || []).slice(0, 8)) {
+    let u; try { u = new URL(url); } catch { continue; }
+    if (u.protocol !== "https:" || !PHOTO_HOSTS.test(u.hostname)) continue;
+    const res = await fetch(u.href).catch(() => null);
+    if (!res || !res.ok) continue;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length > 6 * 1024 * 1024) continue;
+    let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    images.push(btoa(bin));
+  }
+  if (!images.length) return { ok: false, data: { error: "Couldn't download the listing photos. Reload the page and try again." } };
+  return api({ path: "/api/ext/check", method: "POST", body: { ...body, images } });
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  const handler = { api, image }[msg?.type];
+  const handler = { api, image, check }[msg?.type];
   if (!handler) return false;
   handler(msg).then(reply, (e) => reply({ ok: false, data: { error: String(e) }, error: String(e) }));
   return true; // async reply

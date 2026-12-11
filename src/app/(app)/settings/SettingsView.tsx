@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, CircleAlert, ExternalLink, Loader2, LogOut, Plug, ShieldCheck } from "lucide-react";
+import { CheckCircle2, CircleAlert, ExternalLink, Loader2, LogOut, Plug, Puzzle, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/ui";
-import ExtensionCard from "@/components/ExtensionCard";
 
 interface Status {
   configured: boolean; connected: boolean; username: string | null; postcode: string;
@@ -102,7 +101,11 @@ export default function SettingsView({ ai, ebayKeys, email, planName, admin, app
         )}
       </section>
 
-      <ExtensionCard appUrl={appUrl} />
+      <a href="/extension" className="card flex items-center gap-3 p-5 transition hover:shadow-lift">
+        <Puzzle className="h-5 w-5 shrink-0 text-lime-500" />
+        <span className="min-w-0 flex-1"><span className="block font-semibold text-ink">Chrome extension for Vinted and Depop</span><span className="text-sm text-zinc-500">Download it, set it up and manage your key.</span></span>
+        <ExternalLink className="h-4 w-4 text-zinc-400" />
+      </a>
 
       {admin && <section className="card p-6">
         <h2 className="font-semibold text-ink">Server connections (only you see this)</h2>

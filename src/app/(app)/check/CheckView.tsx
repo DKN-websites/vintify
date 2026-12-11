@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { AlertTriangle, Camera, CheckCircle2, ImagePlus, Loader2, ScanSearch, ThumbsDown, ThumbsUp, HelpCircle, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, ExternalLink, ImagePlus, Link2, Loader2, ScanSearch, ThumbsDown, ThumbsUp, HelpCircle, X } from "lucide-react";
 import type { CheckResult } from "@/lib/ai";
 import type { WorthIt } from "@/lib/check";
 import { PageHeader } from "@/components/ui";
@@ -9,36 +9,55 @@ const money = (n: number) => `£${n.toFixed(2).replace(/\.00$/, "")}`;
 
 export default function CheckView() {
   const [files, setFiles] = useState<File[]>([]);
+  const [url, setUrl] = useState("");
+  const [useExt, setUseExt] = useState(false);
   const [price, setPrice] = useState("");
   const [postage, setPostage] = useState("2.89");
   const [source, setSource] = useState("vinted");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [upgrade, setUpgrade] = useState(false);
-  const [result, setResult] = useState<{ check: CheckResult; worth: WorthIt } | null>(null);
+  const [result, setResult] = useState<Res | null>(null);
+  const linkSite = /vinted\./i.test(url) ? "vinted" : /depop\.com/i.test(url) ? "depop" : /ebay\./i.test(url) ? "ebay" : null;
 
   const add = (list: FileList | null) => list && setFiles((f) => [...f, ...Array.from(list).filter((x) => x.type.startsWith("image/") || /\.(heic|heif)$/i.test(x.name))].slice(0, 8));
 
   async function run(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true); setError(""); setUpgrade(false); setResult(null);
+    setBusy(true); setError(""); setUpgrade(false); setUseExt(false); setResult(null);
     const fd = new FormData();
     files.forEach((f) => fd.append("photos", f));
+    if (url.trim()) fd.append("url", url.trim());
     fd.append("price", price); fd.append("postage", postage); fd.append("source", source);
     const res = await fetch("/api/check", { method: "POST", body: fd });
     const j = await res.json().catch(() => ({ error: "Something went wrong. Please try again." }));
     setBusy(false);
-    if (!res.ok) { setError(j.error ?? "Something went wrong."); setUpgrade(!!j.upgrade); return; }
+    if (!res.ok) { setError(j.error ?? "Something went wrong."); setUpgrade(!!j.upgrade); setUseExt(!!j.useExtension); return; }
     setResult(j);
     setTimeout(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Fakeometer and Worth it" subtitle="Found something to flip? Add the listing photos or screenshots and the price. Vintify checks how likely it is to be fake and whether it's worth buying." />
+      <PageHeader title="Fakeometer and Worth it" subtitle="Found something to flip? Paste the link or add the photos. Vintify checks how likely it is to be fake and whether it's worth buying." />
 
       <form onSubmit={run} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
+          <div className="card p-4">
+            <label className="block"><span className="label">Paste a listing link</span>
+              <div className="relative mt-1">
+                <Link2 className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-zinc-400" />
+                <input type="url" inputMode="url" className="input pl-9" placeholder="https://www.ebay.co.uk/itm/…" value={url}
+                  onChange={(e) => { const v = e.target.value; setUrl(v); if (/depop\.com/i.test(v)) setSource("depop"); else if (/vinted\./i.test(v)) setSource("vinted"); else if (/ebay\./i.test(v)) { setSource("ebay"); setPostage(""); } }} />
+              </div>
+            </label>
+            <p className="mt-2 text-xs text-zinc-500">
+              {linkSite === "vinted" || linkSite === "depop"
+                ? <>Vinted and Depop don&apos;t let other sites read their listings. Open the link in Chrome and click <b>Vintify</b>, then <b>Check this listing</b>, or add screenshots below.</>
+                : <>eBay links are read automatically: photos, price and postage. For Vinted and Depop, use the Vintify extension&apos;s <b>Check this listing</b> button, or add screenshots below.</>}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-medium text-zinc-400"><span className="h-px flex-1 bg-zinc-200" />or add photos<span className="h-px flex-1 bg-zinc-200" /></div>
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}
@@ -69,14 +88,14 @@ export default function CheckView() {
             </select>
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block"><span className="label">Asking price £</span><input className="input mt-1" inputMode="decimal" placeholder="e.g. 25" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-            <label className="block"><span className="label">Postage £</span><input className="input mt-1" inputMode="decimal" value={postage} onChange={(e) => setPostage(e.target.value)} /></label>
+            <label className="block"><span className="label">Asking price £</span><input className="input mt-1" inputMode="decimal" placeholder={linkSite === "ebay" ? "From the link" : "e.g. 25"} value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+            <label className="block"><span className="label">Postage £</span><input className="input mt-1" inputMode="decimal" placeholder={linkSite === "ebay" ? "From the link" : ""} value={postage} onChange={(e) => setPostage(e.target.value)} /></label>
           </div>
           <p className="text-xs text-zinc-500">{source === "vinted" ? "Includes Vinted's buyer protection fee (70p + 5%). " : ""}Leave the price empty to see the most you should pay.</p>
-          <button className="btn-primary h-11 w-full" disabled={!files.length || busy}>
+          <button className="btn-primary h-11 w-full" disabled={(!files.length && !url.trim()) || busy}>
             {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking…</> : <><ScanSearch className="h-4 w-4" /> Check it</>}
           </button>
-          {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}</p>}
+          {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}{useExt && <a href="/settings" className="ml-1 font-semibold underline">Get the extension</a>}</p>}
           <p className="text-[11px] leading-relaxed text-zinc-400">Each check uses one item from your monthly allowance. Photos are checked and then discarded.</p>
         </div>
       </form>
@@ -85,6 +104,8 @@ export default function CheckView() {
     </div>
   );
 }
+
+type Res = { check: CheckResult; worth: WorthIt; listing?: { title: string; price: number; postage: number; url: string; image: string | null } | null };
 
 const VERDICT = {
   worth_it: { label: "Worth it", icon: ThumbsUp, cls: "from-emerald-500 to-teal-500" },
@@ -99,11 +120,19 @@ const AUTH = {
   cant_tell: "Can't tell from these photos",
 };
 
-function Result({ check, worth }: { check: CheckResult; worth: WorthIt }) {
+function Result({ check, worth, listing }: Res) {
   const v = VERDICT[worth.verdict];
   const a = check.authenticity;
   return (
     <div id="result" className="scroll-mt-24 space-y-4">
+      {listing && (
+        <a href={listing.url} target="_blank" rel="noreferrer" className="card flex items-center gap-3 p-3 transition hover:shadow-lift">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {listing.image ? <img src={listing.image} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : null}
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{listing.title}</span><span className="text-xs text-zinc-500">eBay · {money(listing.price)}{listing.postage ? ` + ${money(listing.postage)} postage` : " · free postage"}</span></span>
+          <ExternalLink className="h-4 w-4 shrink-0 text-zinc-400" />
+        </a>
+      )}
       <div className="card p-5">
         <div className="text-xs font-medium text-zinc-500">We think this is</div>
         <div className="mt-0.5 text-lg font-semibold text-ink">{check.item}</div>

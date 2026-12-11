@@ -1,21 +1,47 @@
 {
   "manifest_version": 3,
   "name": "Vintify",
-  "version": "1.0.0",
-  "description": "Fill Vinted and Depop listings from Vintify, score deals on the page you're viewing, and sync sales. Acts only when you click.",
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["storage"],
-  "host_permissions": ["https://vintify.uk/*", "https://www.vintify.uk/*", "http://localhost/*"],
-  "optional_host_permissions": ["https://*/*"],
+  "version": "1.1.0",
+  "description": "Fill Vinted and Depop listings from Vintify, check listings with the Fakeometer, score deals on the page you're viewing, and sync sales. Acts only when you click.",
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://vintify.uk/*",
+    "https://www.vintify.uk/*",
+    "http://localhost/*",
+    "https://*.vinted.net/*",
+    "https://*.depop.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
   "content_scripts": [
     {
       "matches": [
-        "https://www.vinted.co.uk/*", "https://www.vinted.com/*", "https://www.vinted.ie/*",
+        "https://www.vinted.co.uk/*",
+        "https://www.vinted.com/*",
+        "https://www.vinted.ie/*",
         "https://www.depop.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

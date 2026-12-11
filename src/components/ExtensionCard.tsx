@@ -35,7 +35,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
           <div>
             <h2 className="font-semibold text-ink">Browser extension (Vinted and Depop)</h2>
             <p className="mt-1 text-sm text-zinc-500">
-              Fill Vinted and Depop sell forms from your items, score deals on the search page you&apos;re looking at, and sync sales from your sold page. It only acts when you click, on pages you opened, so you stay in control of every post.
+              Fill Vinted and Depop sell forms from your items, check any listing with the Fakeometer, score deals on the search page you&apos;re looking at, and sync sales from your sold page. It only acts when you click, on pages you opened, so you stay in control of every post.
             </p>
           </div>
         </div>
@@ -43,7 +43,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
       </div>
 
       <ol className="mt-4 list-decimal space-y-1 pl-9 text-sm text-zinc-600">
-        <li>Download and unzip it.</li>
+        <li>Download it, then right-click the zip and choose <b>Extract All</b>.</li>
         <li>In Chrome, open <code className="rounded bg-zinc-100 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped <b>vintify-extension</b> folder (the one with <code className="rounded bg-zinc-100 px-1">manifest.json</code> inside).</li>
         <li>Click the Vintify icon, then paste your address and the key below.</li>
       </ol>

@@ -86,11 +86,14 @@
       sold: `You're on your sales page. Vintify can find items that sold here and tell you where to remove them.`,
       browse: `Score the listings on this page against recent resale prices. Only what's on screen is read.`,
     }[kind];
-    set(`<div class="muted">${hint}</div>
+    const onItem = ITEM_HREF.test(location.pathname) && kind === "browse";
+    set(`<div class="muted">${onItem ? `You're looking at a ${PNAME} listing. Check how likely it is to be fake and whether it's worth buying.` : hint}</div>
+      ${onItem ? `<button class="btn primary" data-a="check">Check this listing (Fakeometer)</button>` : ""}
       <button class="btn ${kind === "sell" ? "primary" : ""}" data-a="fill">Fill this form from Vintify</button>
-      <button class="btn ${kind === "browse" ? "primary" : ""}" data-a="score">Score deals on this page</button>
+      <button class="btn ${kind === "browse" && !onItem ? "primary" : ""}" data-a="score">Score deals on this page</button>
       <button class="btn ${kind === "sold" ? "primary" : ""}" data-a="sold">Sync sold items from this page</button>`);
     body.querySelector('[data-a="fill"]').onclick = pickItem;
+    if (onItem) body.querySelector('[data-a="check"]').onclick = checkListing;
     body.querySelector('[data-a="score"]').onclick = scoreDeals;
     body.querySelector('[data-a="sold"]').onclick = syncSold;
   }
@@ -387,6 +390,93 @@
         <div class="note">Check Vintify's notifications for anything still live on another site, and remove it there.</div>${back()}`);
       wireBack();
     };
+    wireBack();
+  }
+
+  // ======================================================================
+  // 4. Fakeometer + Worth it for the listing you're looking at
+  // ======================================================================
+  // Reads the photos and price already on this page; nothing else is fetched from Vinted or Depop.
+  function listingPhotos() {
+    const cdn = PLATFORM === "depop" ? /(^|\.)depop\.com$/ : /(^|\.)vinted\.net$/;
+    const seen = new Set(), out = [];
+    const add = (src) => {
+      if (!src) return;
+      let u; try { u = new URL(src, location.href); } catch { return; }
+      if (u.protocol !== "https:" || !cdn.test(u.hostname)) return;
+      const key = u.origin + u.pathname;
+      if (seen.has(key)) return;
+      seen.add(key); out.push(u.href);
+    };
+    add(document.querySelector('meta[property="og:image"]')?.content);
+    for (const img of document.querySelectorAll("img")) {
+      const shown = img.getBoundingClientRect().width;
+      if ((img.naturalWidth || img.width) < 250 || (shown > 0 && shown < 120)) continue;   // skip avatars, icons and small thumbnails
+      if (img.closest("a[href]") && !img.closest("a[href]").href.includes(location.pathname)) continue;
+      add(img.currentSrc || img.src);
+    }
+    return out.slice(0, 8);
+  }
+  function listingPrice() {
+    const meta = document.querySelector('meta[property="product:price:amount"], meta[itemprop="price"]')?.content;
+    if (meta && !isNaN(+meta)) return +meta;
+    for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try { const j = JSON.parse(s.textContent); const o = [].concat(j).flatMap((x) => [].concat(x.offers ?? [])); const p = o.find((x) => x?.price)?.price; if (p && !isNaN(+p)) return +p; } catch {}
+    }
+    const el = document.querySelector('[data-testid*="price" i], [class*="price" i]');
+    const m = el?.textContent.match(/£\s?(\d+(?:[.,]\d{1,2})?)/);
+    return m ? +m[1].replace(",", ".") : null;
+  }
+
+  async function checkListing() {
+    const photos = listingPhotos();
+    const price = listingPrice();
+    if (!photos.length) return set(error("Couldn't find the listing photos on this page. Scroll to the photos and try again, or use screenshots on the Vintify Fakeometer page.") + back()), wireBack();
+    set(`<div class="muted">Found ${photos.length} photo${photos.length > 1 ? "s" : ""} on this listing.</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <label style="flex:1" class="muted">Price £<input id="vp" type="search" inputmode="decimal" value="${price ?? ""}" /></label>
+        <label style="flex:1" class="muted">Postage £<input id="vs" type="search" inputmode="decimal" value="${PLATFORM === "vinted" ? "2.89" : "3.50"}" /></label>
+      </div>
+      <button class="btn primary" data-go>Check it</button>${back()}
+      <div class="note">Uses one item from your monthly allowance. Photos are checked and then discarded.</div>`);
+    wireBack();
+    body.querySelector("[data-go]").onclick = async () => {
+      const p = parseFloat(body.querySelector("#vp").value), sh = parseFloat(body.querySelector("#vs").value);
+      set(`<div class="muted">Checking the photos… this takes about 20 seconds.</div>`);
+      const r = await send({ type: "check", photos, body: { price: isNaN(p) ? null : p, postage: isNaN(sh) ? 0 : sh, platform: PLATFORM, url: location.href } });
+      if (!r.ok) return set(error(r.data?.error || r.error || "Check failed.") + back()), wireBack();
+      showCheck(r.data);
+    };
+  }
+
+  function showCheck({ check, worth }) {
+    const a = check.authenticity;
+    const risk = a.applies ? a.fake_risk : null;
+    const col = risk == null ? "#71717a" : a.verdict === "likely_fake" ? "#dc2626" : a.verdict === "looks_genuine" ? "#059669" : "#d97706";
+    const label = { looks_genuine: "Looks genuine", some_doubts: "Some doubts", likely_fake: "Likely fake", cant_tell: "Can't tell from these photos" }[a.verdict];
+    const v = { worth_it: ["Worth it", "#059669"], maybe: ["Maybe", "#d97706"], skip: ["Skip it", "#dc2626"], no_price: [worth.max_buy > 0 ? `Pay up to ${money(worth.max_buy)}` : "Don't buy", "#2563eb"] }[worth.verdict];
+    const li = (arr, c) => arr.slice(0, 3).map((t) => `<div style="display:flex;gap:6px;font-size:12px;margin-top:4px"><span style="color:${c}">●</span><span>${esc(t)}</span></div>`).join("");
+    set(`<div class="t" style="font-weight:700">${esc(check.item)}</div>
+      <div class="muted">${esc([check.size !== "unknown" ? "Size " + check.size : "", check.condition].filter(Boolean).join(" · "))}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <div style="flex:1;padding:10px;border-radius:12px;background:#f4f4f5;text-align:center">
+          <div class="muted" style="font-size:11px">Fakeometer</div>
+          <div style="font-size:22px;font-weight:800;color:${col}">${risk == null ? "n/a" : risk + "/100"}</div>
+          <div style="font-size:11px;color:${col};font-weight:600">${risk == null ? "Fakes not a concern" : esc(label)}</div>
+        </div>
+        <div style="flex:1;padding:10px;border-radius:12px;background:${v[1]};color:#fff;text-align:center">
+          <div style="font-size:11px;opacity:.85">Worth it?</div>
+          <div style="font-size:18px;font-weight:800;margin-top:2px">${esc(v[0])}</div>
+          ${worth.profit != null ? `<div style="font-size:11px;opacity:.9">${worth.profit >= 0 ? "+" : ""}${money(worth.profit)} profit</div>` : ""}
+        </div>
+      </div>
+      <div class="note">${esc(worth.reason)}</div>
+      <div class="row"><span class="k">Resells</span><span class="v">~${money(worth.resale)} ${worth.resale_source === "ebay" ? "(eBay)" : "(AI estimate)"}</span></div>
+      ${worth.cost != null ? `<div class="row"><span class="k">Your cost</span><span class="v">${money(worth.cost)} incl. fees</span></div>` : ""}
+      <div class="row"><span class="k">Max to pay</span><span class="v">${worth.max_buy > 0 ? money(worth.max_buy) : "–"}</span></div>
+      ${a.applies && a.red_flags.length ? `<div style="margin-top:8px;font-size:12px;font-weight:700">Red flags</div>${li(a.red_flags, "#dc2626")}` : ""}
+      ${a.applies && a.ask_seller_for.length ? `<div style="margin-top:8px;font-size:12px;font-weight:700">Ask the seller for</div>${li(a.ask_seller_for, "#2563eb")}` : ""}
+      <div class="muted" style="font-size:11px;margin-top:8px">An AI opinion from photos, not a guarantee.</div>${back()}`);
     wireBack();
   }
 })();
