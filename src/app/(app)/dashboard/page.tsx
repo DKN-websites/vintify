@@ -1,6 +1,6 @@
 import { pageUser, runAs } from "@/lib/auth";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Bell, Coins, PackageCheck, Plus, Radar, Shirt, Tag } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bell, Coins, PackageCheck, Plus, Radar, ScanSearch, Shirt, Tag } from "lucide-react";
 import { listItems } from "@/lib/items";
 import { listDeals, listWatches } from "@/lib/deals";
 import { listNotifications } from "@/lib/notify";
@@ -30,7 +30,7 @@ function DashboardInner() {
       <PageHeader
         title="Dashboard"
         subtitle={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
-        actions={<><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link></>}
+        actions={<><Link href="/check" className="btn-ghost"><ScanSearch className="h-4 w-4 text-fuchsia-500" /> Fakeometer</Link><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link></>}
       />
 
       {toDelist.length > 0 && (

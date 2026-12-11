@@ -31,7 +31,7 @@ const common = {
   fallbacks: "default" as const,
 };
 
-async function toImageBlock(file: string) {
+async function toImageBlock(file: string | Buffer) {
   const buf = await sharp(file).rotate().resize(PHOTO_PX, PHOTO_PX, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
   return {
     type: "image" as const,
@@ -180,5 +180,65 @@ function demoListing(platform: Platform, a: ItemAttributes, price: number): List
     hashtags: a.style_keywords,
     fields: platform === "vinted" ? { ...fields, "Parcel size": "Medium" } : fields,
     price,
+  };
+}
+
+// ---------------- Fakeometer + Worth it ----------------
+const CheckSchema = z.object({
+  brand: z.string().describe("Brand from the label or logo, or 'Unbranded'"),
+  item: z.string().describe("Short name, e.g. 'Stone Island crewneck sweatshirt'"),
+  size: z.string().describe("Size as printed, or 'unknown'"),
+  condition: z.string().describe("Plain-English condition from the photos, e.g. 'Very good, light bobbling on cuffs'"),
+  search_query: z.string().describe("Best short query for finding sold comparables on eBay UK"),
+  authenticity: z.object({
+    applies: z.boolean().describe("False when fakes aren't a realistic concern (unbranded, high-street or fast-fashion brands)"),
+    fake_risk: z.number().int().describe("0 = clearly genuine, 100 = clearly counterfeit. Use 40-60 when the photos can't settle it."),
+    verdict: z.enum(["looks_genuine", "some_doubts", "likely_fake", "cant_tell"]),
+    good_signs: z.array(z.string()).describe("Specific details that match genuine items"),
+    red_flags: z.array(z.string()).describe("Specific details that are typical of fakes"),
+    ask_seller_for: z.array(z.string()).describe("Photos that would settle it, e.g. 'close-up of the inside wash tag'"),
+  }),
+  resale: z.object({
+    low: z.number().describe("GBP, a quick sale on Vinted/eBay UK in this condition"),
+    typical: z.number().describe("GBP, what it usually sells for second-hand in the UK"),
+    high: z.number().describe("GBP, best realistic price with a strong listing"),
+    sell_speed: z.enum(["fast", "normal", "slow"]),
+    reasoning: z.string().describe("One or two sentences on what drives the value"),
+  }),
+});
+export type CheckResult = z.infer<typeof CheckSchema>;
+
+/** Looks at listing photos (or screenshots) and judges how likely the item is fake and what it resells for. */
+export async function checkPhotos(images: Buffer[]): Promise<CheckResult> {
+  if (!aiEnabled()) return demoAllowed() ? demoCheck() : requireLive("The Fakeometer");
+  const blocks = await Promise.all(images.slice(0, 8).map(toImageBlock));
+  const res = await getClient().beta.messages.parse({
+    ...common,
+    output_config: { effort: "medium", format: betaZodOutputFormat(CheckSchema) },
+    system:
+      "You help UK clothing resellers decide whether to buy an item they found on Vinted, eBay or Depop. The photos may be screenshots of a listing. " +
+      "Judge authenticity like an experienced legit-checker: compare logo shape and placement, stitching, label fonts and spacing, wash and care tags, " +
+      "hardware, materials and construction with what the genuine product has. Be specific: name the detail you saw. " +
+      "Be honest about uncertainty: photos can rarely prove an item is genuine, so if the key details aren't visible, say 'cant_tell', keep fake_risk near 50, " +
+      "and list the photos to ask the seller for. Never say an item is definitely real. " +
+      "For resale, give realistic UK second-hand prices (Vinted, eBay sold, Depop) in pounds for this exact item and condition, not retail prices.",
+    messages: [{ role: "user", content: [...blocks, { type: "text", text: "Check this item: how likely is it fake, and what does it resell for?" }] }],
+  });
+  if (res.stop_reason === "refusal") throw new Error("The model declined to check these photos.");
+  if (!res.parsed_output) throw new Error("Could not read the check result.");
+  return res.parsed_output;
+}
+
+function demoCheck(): CheckResult {
+  return {
+    brand: "Stone Island", item: "Stone Island crewneck sweatshirt", size: "L", condition: "Good, slight fading on the cuffs",
+    search_query: "stone island crewneck sweatshirt",
+    authenticity: {
+      applies: true, fake_risk: 34, verdict: "some_doubts",
+      good_signs: ["Compass badge stitching is even with a clean border", "Two buttons on the badge, as on genuine badges"],
+      red_flags: ["Care tag font looks slightly bold", "No photo of the inside certilogo tag"],
+      ask_seller_for: ["Close-up of the inside certilogo tag with the code", "The back of the badge"],
+    },
+    resale: { low: 55, typical: 70, high: 85, sell_speed: "fast", reasoning: "Stone Island crewnecks sell quickly; badge condition and the certilogo drive the price." },
   };
 }

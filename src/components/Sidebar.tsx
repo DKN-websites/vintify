@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Radar, Search, Settings, Shield, Shirt, X } from "lucide-react";
+import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Radar, ScanSearch, Search, Settings, Shield, Shirt, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { SearchBar } from "./SearchBar";
@@ -12,6 +12,7 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, color: "text-emerald-500" },
   { href: "/inventory", label: "Inventory", icon: Shirt, color: "text-sky-500" },
   { href: "/deals", label: "Deal finder", icon: Radar, color: "text-amber-500" },
+  { href: "/check", label: "Fakeometer", icon: ScanSearch, color: "text-fuchsia-500" },
   { href: "/saved", label: "Saved", icon: Bookmark, color: "text-violet-500" },
   { href: "/notifications", label: "Notifications", icon: Bell, color: "text-rose-500" },
   { href: "/settings", label: "Settings", icon: Settings, color: "text-slate-400" },
