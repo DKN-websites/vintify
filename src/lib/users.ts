@@ -61,7 +61,10 @@ export function setPassword(userId: string, password: string) {
 }
 
 // ---------- plans ----------
-const PAYING = new Set(["active", "trialing", "past_due"]);
+/** Statuses that unlock the app. "comp" is free access the owner granted from the Admin page (not billed). */
+const PAYING = new Set(["active", "trialing", "past_due", "comp"]);
+const BILLED = new Set(["active", "trialing", "past_due"]);
+export const isComp = (u: Pick<User, "plan_status">) => u.plan_status === "comp";
 /** The plan a user can use right now. The owner (admin) always gets Pro for free. */
 export function activePlan(u: Pick<User, "is_admin" | "plan" | "plan_status">): Plan | null {
   if (u.is_admin) return PLANS.pro;
@@ -73,6 +76,16 @@ export function setSubscription(userId: string, s: { plan: PlanId | null; status
     `UPDATE users SET plan = ?, plan_status = ?, period_end = ?, stripe_customer_id = COALESCE(?, stripe_customer_id),
        stripe_subscription_id = CASE WHEN ? THEN NULL ELSE COALESCE(?, stripe_subscription_id) END WHERE id = ?`
   ).run(s.plan, s.status, s.periodEnd, s.customerId ?? null, s.subscriptionId === null ? 1 : 0, s.subscriptionId ?? null, userId);
+}
+
+/** Owner only: give or take away free Pro access. Never touches someone who is paying through Stripe. */
+export function setFreeAccess(userId: string, on: boolean): "ok" | "paying" {
+  const u = getUser(userId);
+  if (!u) return "ok";
+  if (u.plan_status && BILLED.has(u.plan_status)) return "paying";
+  if (on) db.prepare("UPDATE users SET plan = 'pro', plan_status = 'comp', period_end = NULL WHERE id = ?").run(userId);
+  else db.prepare("UPDATE users SET plan = NULL, plan_status = NULL, period_end = NULL WHERE id = ? AND plan_status = 'comp'").run(userId);
+  return "ok";
 }
 
 // ---------- usage ----------

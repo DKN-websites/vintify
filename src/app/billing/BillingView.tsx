@@ -79,9 +79,9 @@ export default function BillingView(p: Props) {
             <div className="card flex flex-wrap items-center gap-6 p-6">
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-zinc-500">Current plan</div>
-                <div className="mt-0.5 text-xl font-semibold text-ink">{PLANS[p.current].name} <span className="text-base font-normal text-zinc-500">· £{(PLANS[p.current].pricePence / 100).toFixed(0)}/month</span></div>
+                <div className="mt-0.5 text-xl font-semibold text-ink">{PLANS[p.current].name} <span className="text-base font-normal text-zinc-500">· {p.status === "comp" ? "free" : `£${(PLANS[p.current].pricePence / 100).toFixed(0)}/month`}</span></div>
                 <div className="mt-1 text-sm text-zinc-500">
-                  {p.status === "past_due" ? <span className="text-amber-700">Your last payment failed. Update your card to keep access.</span> : renews ? `Renews ${renews}` : "Active"}
+                  {p.status === "past_due" ? <span className="text-amber-700">Your last payment failed. Update your card to keep access.</span> : p.status === "comp" ? "Free access, given by the Vintify team" : renews ? `Renews ${renews}` : "Active"}
                 </div>
               </div>
               <div className="w-full sm:w-64">
