@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import { isExtPlatform, userForExtKey, type ExtPlatform } from "@/lib/extension";
 import { activePlan, type User } from "@/lib/users";
 import { runAs } from "@/lib/context";
+import { safely } from "@/lib/auth";
 
 export const platformSchema = z.enum(["vinted", "depop"]);
 export const listingSchema = z.object({
@@ -22,7 +23,7 @@ export function withExt<C = unknown>(handler: Handler<C>) {
     const user = userForExtKey(req);
     if (!user) return Response.json({ error: "Extension key missing or out of date. Create a new one in Vintify → Settings." }, { status: 401 });
     if (!activePlan(user)) return Response.json({ error: "Your Vintify plan isn't active. Choose a plan in Vintify → Billing." }, { status: 402 });
-    return runAs(user, () => handler(req, ctx, user));
+    return runAs(user, () => safely(() => handler(req, ctx, user)));
   };
 }
 

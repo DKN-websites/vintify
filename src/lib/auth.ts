@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { COOKIE, verifySession } from "./session";
 import { activePlan, getUser, type User } from "./users";
 import { runAs } from "./context";
+import { NotReadyError } from "./mode";
 import type { Plan } from "./plans";
 
 function cookieFrom(req: Request) {
@@ -14,6 +15,17 @@ function cookieFrom(req: Request) {
 export async function userFromRequest(req: Request): Promise<User | null> {
   const id = await verifySession(cookieFrom(req));
   return id ? getUser(id) : null;
+}
+
+/** Unexpected errors become a JSON 500 (with the message only for "not switched on yet" errors). */
+export async function safely(fn: () => Promise<Response> | Response): Promise<Response> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof NotReadyError) return Response.json({ error: e.message }, { status: 503 });
+    console.error("[vintify] request failed", e);
+    return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+  }
 }
 
 type Handler<C, R extends Request> = (req: R, ctx: C, user: User, plan: Plan | null) => Promise<Response> | Response;
@@ -29,7 +41,7 @@ export function withUser<C = unknown, R extends Request = Request>(handler: Hand
     if (!user) return Response.json({ error: "Please sign in." }, { status: 401 });
     const plan = activePlan(user);
     if (needPlan && !plan) return Response.json({ error: "Choose a plan to use Vintify.", billing: "/billing" }, { status: 402 });
-    return runAs(user, () => handler(req, ctx, user, plan));
+    return runAs(user, () => safely(() => handler(req, ctx, user, plan)));
   };
 }
 

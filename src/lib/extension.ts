@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { getSetting, setSetting, db } from "./db";
 import { uid } from "./context";
+import { demoAllowed, requireLive } from "./mode";
 import { getUser, type User } from "./users";
 import { getItem, listItems, setPlatformStatus, type Item } from "./items";
 import { autoEndEbay } from "./ebay-sync";
@@ -107,7 +108,10 @@ export function queryFor(l: SeenListing) {
 const hash01 = (s: string) => parseInt(sha(s).slice(0, 8), 16) / 0xffffffff;
 
 async function resaleFor(q: string, price: number): Promise<{ value: number; count: number; demo: boolean }> {
-  if (!ebayEnabled()) return { value: +(price * (1.1 + hash01(q) * 1.8)).toFixed(2), count: 0, demo: true };
+  if (!ebayEnabled()) {
+    if (!demoAllowed()) requireLive("Deal scoring");
+    return { value: +(price * (1.1 + hash01(q) * 1.8)).toFixed(2), count: 0, demo: true };
+  }
   const hit = estCache.get(q);
   if (hit && Date.now() - hit.at < EST_TTL) return { ...hit, demo: false };
   const est = await estimateResale(q);

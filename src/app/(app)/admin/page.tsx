@@ -4,6 +4,7 @@ import { pageUser } from "@/lib/auth";
 import { mrrPence } from "@/lib/billing";
 import { activePlan, itemsUsedThisMonth, listUsers } from "@/lib/users";
 import { PageHeader, StatCard } from "@/components/ui";
+import { ResetButton } from "./ResetButton";
 
 export const metadata = { title: "Admin" };
 
@@ -27,7 +28,7 @@ export default async function Admin() {
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="border-b border-zinc-100 text-left text-xs text-zinc-500">
-            <tr><th className="px-5 py-3 font-medium">Email</th><th className="px-5 py-3 font-medium">Plan</th><th className="px-5 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Items this month</th><th className="px-5 py-3 font-medium">Renews</th><th className="px-5 py-3 font-medium">Joined</th></tr>
+            <tr><th className="px-5 py-3 font-medium">Email</th><th className="px-5 py-3 font-medium">Plan</th><th className="px-5 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Items this month</th><th className="px-5 py-3 font-medium">Renews</th><th className="px-5 py-3 font-medium">Joined</th><th className="px-5 py-3 font-medium"></th></tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
             {users.map((u) => {
@@ -40,6 +41,7 @@ export default async function Admin() {
                   <td className="px-5 py-3">{itemsUsedThisMonth(u.id)}{plan ? ` / ${plan.itemsPerMonth}` : ""}</td>
                   <td className="px-5 py-3 text-zinc-500">{u.is_admin ? "–" : date(u.period_end)}</td>
                   <td className="px-5 py-3 text-zinc-500">{date(u.created_at)}</td>
+                  <td className="px-5 py-3 text-right">{u.is_admin ? null : <ResetButton id={u.id} email={u.email} />}</td>
                 </tr>
               );
             })}

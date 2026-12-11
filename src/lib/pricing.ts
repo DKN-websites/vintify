@@ -1,6 +1,8 @@
 import { PLATFORM_RULES } from "./platforms";
 import { PLATFORMS, type Comparable, type ItemAttributes, type PricingResult } from "./types";
 
+import { demoAllowed, requireLive } from "./mode";
+
 export const EBAY_ENV = process.env.EBAY_ENV === "sandbox" ? "api.sandbox.ebay.com" : "api.ebay.com";
 export const MARKETPLACE = process.env.EBAY_MARKETPLACE_ID || "EBAY_GB";
 
@@ -114,9 +116,11 @@ export async function priceItem(attrs: ItemAttributes): Promise<PricingResult> {
         notes.push(`Few exact matches, so the search was widened to "${broad}".`);
       }
     } catch (e) {
+      if (!demoAllowed()) throw new Error(`Couldn't reach eBay for prices (${(e as Error).message}). Try again in a minute.`);
       notes.push(`eBay lookup failed: ${(e as Error).message}. Showing demo data.`);
     }
   } else {
+    if (!demoAllowed()) requireLive("Pricing");
     notes.push("Demo pricing: add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET to get live eBay comparables.");
   }
   if (source === "demo") comparables = demoComparables(attrs);

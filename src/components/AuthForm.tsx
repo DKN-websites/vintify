@@ -41,6 +41,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {signup && <p className="mt-1 text-xs text-zinc-500">At least 8 characters.</p>}
       </div>
       {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {!signup && <p className="text-xs text-zinc-500">Forgotten your password? Email us from the address on your account and we&apos;ll reset it.</p>}
       <button className="btn-primary w-full" disabled={busy || !email || !pw}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {signup ? "Create account" : "Sign in"}</button>
       <p className="text-center text-sm text-zinc-500">
         {signup ? <>Already have an account? <Link className="font-medium text-brand-700 hover:underline" href={`/login${q}`}>Sign in</Link></>

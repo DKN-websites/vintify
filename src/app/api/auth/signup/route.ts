@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { COOKIE, cookieOptions, createSession } from "@/lib/session";
-import { createUser, findUserByEmail, signupsOpen } from "@/lib/users";
+import { createUser, findUserByEmail, isOwnerEmail, ownerExists, signupsOpen } from "@/lib/users";
 import { failed, limited } from "../_limit";
 
 export const runtime = "nodejs";
@@ -12,6 +12,8 @@ export async function POST(req: Request) {
   if (limited(req)) return NextResponse.json({ error: "Too many attempts. Try again in a few minutes." }, { status: 429 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check your details." }, { status: 400 });
+  if (!ownerExists() && !isOwnerEmail(parsed.data.email))
+    return NextResponse.json({ error: "Vintify is opening soon. Sign-ups aren't open yet." }, { status: 403 });
   if (findUserByEmail(parsed.data.email)) {
     failed(req);
     return NextResponse.json({ error: "That email already has an account. Sign in instead." }, { status: 409 });

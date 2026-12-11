@@ -35,6 +35,9 @@ export const listUsers = () => db.prepare(`SELECT ${COLS} FROM users ORDER BY cr
 
 const ADMIN_EMAIL = () => (process.env.VINTIFY_ADMIN_EMAIL ?? "").trim().toLowerCase();
 export const signupsOpen = () => process.env.VINTIFY_SIGNUPS !== "off";
+/** Until the owner has signed up, only the owner's email can (so nobody else can claim the owner account first). */
+export const ownerExists = () => !!db.prepare("SELECT 1 FROM users WHERE is_admin = 1").get();
+export const isOwnerEmail = (email: string) => !!ADMIN_EMAIL() && email.trim().toLowerCase() === ADMIN_EMAIL();
 
 export function createUser(email: string, password: string): User {
   const id = nanoid(12);

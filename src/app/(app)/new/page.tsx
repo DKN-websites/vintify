@@ -8,6 +8,7 @@ export default function NewItem() {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [upgrade, setUpgrade] = useState(false);
   const [drag, setDrag] = useState(false);
 
   const add = (list: FileList | null) => list && setFiles((f) => [...f, ...Array.from(list).filter((x) => x.type.startsWith("image/") || /\.(heic|heif)$/i.test(x.name))].slice(0, 12));
@@ -20,7 +21,8 @@ export default function NewItem() {
     const res = await fetch("/api/items", { method: "POST", body: fd });
     const j = await res.json();
     if (!res.ok) {
-      setError(j.error);
+      setError(j.error + (j.upgrade ? " " : ""));
+      setUpgrade(!!j.upgrade);
       setBusy(false);
       return;
     }
@@ -55,7 +57,7 @@ export default function NewItem() {
           ))}
         </div>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}</p>}
       <button className="btn-primary h-12 w-full text-base" disabled={!files.length || busy} onClick={submit}>
         {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Uploading and enhancing photos…</> : <><Sparkles className="h-4 w-4" /> Price it and write my listings</>}
       </button>

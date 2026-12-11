@@ -16,6 +16,7 @@ export const POST = withUser(async (req: Request, { params }: { params: Promise<
     if (action === "sold" && platform !== "ebay" && (await autoEndEbay(id))) item = (await import("@/lib/items")).getItem(id)!;
     return NextResponse.json(item);
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 409 });
+    const msg = (e as Error).message;
+    return NextResponse.json({ error: msg }, { status: msg === "Item not found" ? 404 : 409 });
   }
 });

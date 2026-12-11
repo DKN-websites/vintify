@@ -24,7 +24,7 @@ export async function enhancePhoto(input: string, output: string) {
   const sd = channels.slice(0, 3).reduce((s, c) => s + c.stdev, 0) / 3;
   const k = clamp(60 / Math.max(sd, 1), 1, 1.15);
   const mul = wb.map((w) => w * k);
-  const add = mul.map((_, i) => grey * (1 - k)); // pivot contrast around mean brightness
+  const add = mul.map(() => grey * (1 - k)); // pivot contrast around mean brightness
 
   const corrected = await sharp(oriented)
     .linear(mul, add)

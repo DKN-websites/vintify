@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import sharp from "sharp";
+import { demoAllowed, requireLive } from "./mode";
 import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
@@ -52,7 +53,7 @@ const AttributesSchema = z.object({
 });
 
 export async function identifyItem(files: string[]): Promise<ItemAttributes> {
-  if (!aiEnabled()) return demoAttributes();
+  if (!aiEnabled()) return demoAllowed() ? demoAttributes() : requireLive("Item identification");
   const images = await Promise.all(files.slice(0, 8).map(toImageBlock));
   const res = await getClient().beta.messages.parse({
     ...common,
@@ -88,7 +89,7 @@ export async function writeListings(
   platforms: Platform[]
 ): Promise<ListingDraft[]> {
   const price = pricing?.suggested_price ?? 0;
-  if (!aiEnabled()) return platforms.map((p) => enforce(demoListing(p, attrs, price)));
+  if (!aiEnabled()) return demoAllowed() ? platforms.map((p) => enforce(demoListing(p, attrs, price))) : requireLive("Listing writing");
 
   const rules = platforms
     .map((p) => {

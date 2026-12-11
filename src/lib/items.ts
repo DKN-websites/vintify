@@ -99,6 +99,11 @@ export function spendAiCall(id: string) {
   return r.changes > 0;
 }
 
+/** Gives the AI run back when the call failed. */
+export function refundAiCall(id: string) {
+  db.prepare("UPDATE items SET ai_calls = MAX(0, ai_calls - 1) WHERE id = ? AND user_id = ?").run(id, uid());
+}
+
 export function deleteItem(id: string) {
   if (!getItem(id)) return;
   const photos = db.prepare("SELECT original_file, enhanced_file FROM photos WHERE item_id = ?").all(id) as Photo[];

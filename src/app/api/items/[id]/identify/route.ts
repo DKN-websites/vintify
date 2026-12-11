@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { identifyItem } from "@/lib/ai";
-import { spendAiCall, getItem, photoPaths, updateItem } from "@/lib/items";
+import { refundAiCall, spendAiCall, getItem, photoPaths, updateItem } from "@/lib/items";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -15,6 +15,7 @@ export const POST = withUser(async (_: Request, { params }: { params: Promise<{ 
     const attributes = await identifyItem(photoPaths(item, "original"));
     return NextResponse.json(updateItem(item.id, { attributes }));
   } catch (e) {
+    refundAiCall(item.id);
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
 });

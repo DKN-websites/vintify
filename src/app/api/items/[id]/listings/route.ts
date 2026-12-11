@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { writeListings } from "@/lib/ai";
-import { spendAiCall, getItem, updateItem } from "@/lib/items";
+import { refundAiCall, spendAiCall, getItem, updateItem } from "@/lib/items";
 import { PLATFORMS, type Platform } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -19,6 +19,7 @@ export const POST = withUser(async (req: Request, { params }: { params: Promise<
     const listings = await writeListings(item.attributes, item.pricing, platforms);
     return NextResponse.json(updateItem(item.id, { listings, status: item.status === "draft" ? "ready" : item.status }));
   } catch (e) {
+    refundAiCall(item.id);
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
-import { aspectsFor, EbayError, endListing, publishListing, suggestCategories } from "@/lib/ebay";
+import { aspectsFor, EbayError, endListing, publishListing, sellConnected, suggestCategories } from "@/lib/ebay";
+import { ebayEnabled } from "@/lib/pricing";
 import { parseEbayId } from "@/lib/ebay-sync";
 import { getItem, setPlatformStatus } from "@/lib/items";
 
@@ -10,8 +11,17 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const fail = (e: unknown) => NextResponse.json({ error: (e as Error).message }, { status: e instanceof EbayError ? (e.status >= 500 ? 502 : e.status) : 500 });
 
+/** eBay posting needs the app's eBay keys on the server and the seller's own eBay sign-in. */
+function notReady(needSignIn: boolean) {
+  if (!ebayEnabled()) return NextResponse.json({ error: "eBay posting isn't switched on yet. The site owner needs to add the eBay API keys." }, { status: 503 });
+  if (needSignIn && !sellConnected()) return NextResponse.json({ error: "Connect your eBay account in Settings first.", connect: "/settings" }, { status: 400 });
+  return null;
+}
+
 /** Category suggestions and item specifics for the chosen category. */
 export const GET = withUser(async (req: Request, { params }: Ctx) => {
+  const blocked = notReady(false);
+  if (blocked) return blocked;
   const item = getItem((await params).id);
   if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
   try {
@@ -26,6 +36,8 @@ export const GET = withUser(async (req: Request, { params }: Ctx) => {
 
 /** Publish (or update) the eBay listing. */
 export const POST = withUser(async (req: Request, { params }: Ctx) => {
+  const blocked = notReady(true);
+  if (blocked) return blocked;
   const item = getItem((await params).id);
   if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
   if (item.status === "sold") return NextResponse.json({ error: "This item has already sold." }, { status: 409 });
