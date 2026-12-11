@@ -7,7 +7,7 @@ Upload photos of a piece of clothing. Vintify identifies it, prices it from comp
 ```bash
 npm install
 cp .env.example .env.local   # add your keys (optional: it runs in demo mode without them)
-# Locally no password is needed. In production VINTIFY_PASSWORD is required.
+# Sign up at /signup. Set VINTIFY_ADMIN_EMAIL to your email to get the owner account.
 npm run dev                  # http://localhost:3000
 ```
 
@@ -62,6 +62,21 @@ src/app/api/...       REST routes used by the UI
 ### Why not a browser bot that searches and pastes?
 Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, each search has "check by hand" links, and Vinted's own saved-search alerts cover the rest.
 
+## Accounts and subscriptions
+
+Anyone can sign up with an email and password. To use the app they pick a plan, paid monthly through Stripe:
+
+| Plan | Price | Items a month | Deal searches | Scan frequency |
+| --- | --- | --- | --- | --- |
+| Base | £5 | 40 | 3 | every 3 hours |
+| Pro | £14 | 150 | 20 | every 30 minutes |
+
+Limits live in `src/lib/plans.ts`. Each item allows up to 6 AI runs, so one item can't be regenerated endlessly. Every query is scoped to the signed-in user (`src/lib/context.ts`), and eBay connections and extension keys are per user.
+
+- **Owner**: the account whose email matches `VINTIFY_ADMIN_EMAIL` gets Pro for free and the Admin page (accounts, subscribers, monthly revenue). Data created before accounts existed is moved to the owner on first sign-up.
+- **Stripe**: Checkout for new subscriptions, an in-place switch between Base and Pro (prorated), the Customer Portal for card changes, invoices and cancelling, and a webhook (`/api/stripe/webhook`) that keeps each user's plan in sync. With no `STRIPE_PRICE_*` set, the products and prices are created on first checkout using lookup keys.
+- **Without Stripe keys** in development, choosing a plan switches it on for free so you can test. In production the plan buttons are disabled until Stripe is set up.
+
 ## One-click eBay posting and sale detection
 
 1. On **Settings**, click **Connect eBay** and sign in on eBay. Vintify stores a refresh token (scopes: inventory, account, fulfillment, identity).
@@ -73,7 +88,7 @@ Photos are served to eBay from `APP_URL/api/files/...`, so posting only works on
 
 ## Deploy (Railway + vintify.uk)
 
-The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (health check on `/api/health`). Data lives in SQLite and on disk, so the service needs a **volume mounted at `/data`** and **one replica**. Required variables: `VINTIFY_PASSWORD`, `SESSION_SECRET`, `APP_URL`; then add the Claude and eBay keys from `.env.example`. Background jobs run inside the server; on serverless hosts call `POST /api/jobs` with `Authorization: Bearer $CRON_SECRET` instead.
+The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (health check on `/api/health`). Data lives in SQLite and on disk, so the service needs a **volume mounted at `/data`** and **one replica**. Required variables: `SESSION_SECRET`, `VINTIFY_ADMIN_EMAIL`, `APP_URL`, and the Stripe keys; then add the Claude and eBay keys from `.env.example`. Background jobs run inside the server; on serverless hosts call `POST /api/jobs` with `Authorization: Bearer $CRON_SECRET` instead.
 
 ## Browser extension for Vinted and Depop
 
@@ -99,4 +114,4 @@ Page layouts on Vinted and Depop change, so the form and card readers use labels
 - **Phase 2, sync the rest**: Vinted/Depop sale emails parsed (from the seller's own inbox, with consent) to auto-mark sold.
 - **Phase 3, relist**: scheduled "refresh" reminders for stale listings; eBay end-and-relist via API.
 - **Phase 4, alerts everywhere**: email and phone push for notifications.
-- **Multi-user accounts** (today it is one owner with a password): Auth.js, Postgres, S3 photo storage, background-removal option.
+- **Scale-up**: Postgres, S3 photo storage, background-removal option.

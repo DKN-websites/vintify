@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
+import { uid } from "./context";
 
 export const DATA_DIR = process.env.VINTIFY_DATA_DIR || path.join(process.cwd(), "data");
 export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -84,16 +85,104 @@ function open() {
       read_at TEXT
     );
   `);
+  migrate(db);
   return db;
+}
+
+/** Schema changes for accounts and subscriptions (PRAGMA user_version tracks what has run). */
+function migrate(db: Database.Database) {
+  const v = db.pragma("user_version", { simple: true }) as number;
+  if (v < 1) {
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS users (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          password_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          is_admin INTEGER NOT NULL DEFAULT 0,
+          plan TEXT,                                   -- base | pro (what they pay for)
+          plan_status TEXT,                            -- Stripe subscription status: active | trialing | past_due | canceled ...
+          period_end TEXT,
+          stripe_customer_id TEXT UNIQUE,
+          stripe_subscription_id TEXT
+        );
+        CREATE TABLE IF NOT EXISTS user_settings (
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          key TEXT NOT NULL,
+          value TEXT NOT NULL,
+          PRIMARY KEY (user_id, key)
+        );
+        CREATE INDEX IF NOT EXISTS user_settings_value ON user_settings(key, value);
+        CREATE TABLE IF NOT EXISTS usage (
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          month TEXT NOT NULL,                         -- YYYY-MM
+          items INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_id, month)
+        );
+        ALTER TABLE items ADD COLUMN user_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+        ALTER TABLE items ADD COLUMN ai_calls INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS items_user ON items(user_id, created_at DESC);
+        ALTER TABLE watches ADD COLUMN user_id TEXT REFERENCES users(id) ON DELETE CASCADE;
+
+        CREATE TABLE deals_v1 (
+          id TEXT PRIMARY KEY,
+          user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+          watch_id TEXT REFERENCES watches(id) ON DELETE SET NULL,
+          source TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          price REAL NOT NULL,
+          shipping REAL NOT NULL DEFAULT 0,
+          currency TEXT NOT NULL DEFAULT 'GBP',
+          url TEXT NOT NULL,
+          image TEXT,
+          est_resale REAL NOT NULL,
+          est_profit REAL NOT NULL,
+          score INTEGER NOT NULL,
+          reasons TEXT NOT NULL,
+          listed_at TEXT,
+          found_at TEXT NOT NULL DEFAULT (datetime('now')),
+          status TEXT NOT NULL DEFAULT 'new',
+          UNIQUE (user_id, external_id)
+        );
+        INSERT INTO deals_v1 (id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at, found_at, status)
+          SELECT id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at, found_at, status FROM deals;
+        DROP TABLE deals;
+        ALTER TABLE deals_v1 RENAME TO deals;
+        CREATE INDEX deals_status ON deals(user_id, status, score DESC);
+
+        CREATE TABLE notifications_v1 (
+          id TEXT PRIMARY KEY,
+          user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+          type TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT,
+          href TEXT,
+          dedupe_key TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          read_at TEXT,
+          UNIQUE (user_id, dedupe_key)
+        );
+        INSERT INTO notifications_v1 (id, type, title, body, href, dedupe_key, created_at, read_at)
+          SELECT id, type, title, body, href, dedupe_key, created_at, read_at FROM notifications;
+        DROP TABLE notifications;
+        ALTER TABLE notifications_v1 RENAME TO notifications;
+        CREATE INDEX notifications_user ON notifications(user_id, created_at DESC);
+      `);
+      db.pragma("user_version = 1");
+    })();
+  }
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());
 
+/** Per-user settings (eBay connection, postcode, extension key...) for the user in context. */
 export function getSetting(key: string): string | null {
-  const r = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  const r = db.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = ?").get(uid(), key) as { value: string } | undefined;
   return r?.value ?? null;
 }
 export function setSetting(key: string, value: string | null) {
-  if (value === null) db.prepare("DELETE FROM settings WHERE key = ?").run(key);
-  else db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+  if (value === null) db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key = ?").run(uid(), key);
+  else db.prepare("INSERT INTO user_settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value").run(uid(), key, value);
 }

@@ -1,3 +1,4 @@
+import { pageUser, runAs } from "@/lib/auth";
 import Link from "next/link";
 import { Bookmark } from "lucide-react";
 import { listDeals } from "@/lib/deals";
@@ -6,7 +7,7 @@ import { EmptyState, PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Saved" };
 
-export default function Saved() {
+function SavedInner() {
   const saved = listDeals("saved");
   const bought = listDeals("bought");
   const profit = saved.reduce((s, d) => s + d.est_profit, 0);
@@ -26,4 +27,9 @@ export default function Saved() {
       )}
     </div>
   );
+}
+
+export default async function Saved() {
+  const { user } = await pageUser();
+  return runAs(user, () => SavedInner());
 }

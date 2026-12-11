@@ -27,7 +27,7 @@ function Row({ ok, label, children }: { ok: boolean; label: string; children?: R
   );
 }
 
-export default function SettingsView({ ai, ebayKeys, auth, appUrl }: { ai: boolean; ebayKeys: boolean; auth: boolean; appUrl: string }) {
+export default function SettingsView({ ai, ebayKeys, email, planName, admin, appUrl }: { ai: boolean; ebayKeys: boolean; email: string; planName: string; admin: boolean; appUrl: string }) {
   const params = useSearchParams();
   const flash = MSG[params.get("ebay") ?? ""];
   const [s, setS] = useState<Status | null>(null);
@@ -104,21 +104,28 @@ export default function SettingsView({ ai, ebayKeys, auth, appUrl }: { ai: boole
 
       <ExtensionCard appUrl={appUrl} />
 
-      <section className="card p-6">
-        <h2 className="font-semibold text-ink">Connections</h2>
+      {admin && <section className="card p-6">
+        <h2 className="font-semibold text-ink">Server connections (only you see this)</h2>
         <div className="mt-2 divide-y divide-zinc-100">
           <Row ok={ai} label="Claude AI (identify items, write listings)">{ai ? "Live" : "Demo mode: add ANTHROPIC_API_KEY."}</Row>
           <Row ok={ebayKeys} label="eBay prices and deal finder">{ebayKeys ? "Live" : "Demo mode: add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET."}</Row>
           <Row ok={Boolean(appUrl)} label="Public address">{appUrl ? <a className="inline-flex items-center gap-1 text-brand-700 hover:underline" href={appUrl}>{appUrl} <ExternalLink className="h-3.5 w-3.5" /></a> : "Set APP_URL (for example https://vintify.uk) so eBay can fetch your photos."}</Row>
         </div>
-      </section>
+      </section>}
 
       <section className="card flex items-center justify-between gap-4 p-6">
         <div className="flex items-center gap-3">
           <ShieldCheck className="h-5 w-5 text-brand-600" />
-          <div><h2 className="font-semibold text-ink">Account</h2><p className="text-sm text-zinc-500">{auth ? "Password protected." : "No password set: anyone who can reach this app can use it."}</p></div>
+          <div><h2 className="font-semibold text-ink">Account</h2><p className="text-sm text-zinc-500">{email} · {planName} · <a href="/billing" className="text-brand-700 hover:underline">Plan and billing</a></p></div>
         </div>
-        {auth && <button className="btn-ghost" onClick={async () => { await post("/api/auth/logout"); window.location.href = "/"; }}><LogOut className="h-4 w-4" /> Sign out</button>}
+        <div className="flex gap-2">
+          {!admin && <button className="btn-ghost text-red-600" onClick={async () => {
+            if (!confirm("Delete your account? This cancels your plan and permanently deletes your items and photos.")) return;
+            const r = await fetch("/api/account", { method: "DELETE" });
+            if (r.ok) window.location.href = "/"; else alert((await r.json()).error);
+          }}>Delete account</button>}
+          <button className="btn-ghost" onClick={async () => { await post("/api/auth/logout"); window.location.href = "/"; }}><LogOut className="h-4 w-4" /> Sign out</button>
+        </div>
       </section>
     </div>
   );

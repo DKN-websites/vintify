@@ -1,3 +1,4 @@
+import { pageUser, runAs } from "@/lib/auth";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, Bell, Coins, PackageCheck, Plus, Radar, Shirt, Tag } from "lucide-react";
 import { listItems } from "@/lib/items";
@@ -10,7 +11,7 @@ import { EmptyState, PageHeader, StatCard } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
 
-export default function Dashboard() {
+function DashboardInner() {
   const items = listItems();
   const unsold = items.filter((i) => i.status !== "sold");
   const sold = items.filter((i) => i.status === "sold");
@@ -94,4 +95,9 @@ export default function Dashboard() {
       </section>
     </div>
   );
+}
+
+export default async function Dashboard() {
+  const { user } = await pageUser();
+  return runAs(user, () => DashboardInner());
 }

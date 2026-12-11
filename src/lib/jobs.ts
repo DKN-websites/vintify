@@ -1,4 +1,6 @@
-import { db } from "./db";
+import { db, getSetting, setSetting } from "./db";
+import { uid } from "./context";
+import { forEachActiveUser } from "./users";
 import { scanAll } from "./deals";
 import { notify } from "./notify";
 import { syncEbaySales } from "./ebay-sync";
@@ -9,8 +11,8 @@ export const STALE_DAYS = Number(process.env.VINTIFY_STALE_DAYS || 14);
 export function checkStaleListings() {
   const rows = db.prepare(
     `SELECT pl.item_id, pl.platform, pl.updated_at, i.attributes FROM platform_listings pl JOIN items i ON i.id = pl.item_id
-     WHERE pl.status = 'live' AND i.status != 'sold' AND pl.updated_at < datetime('now', ?)`
-  ).all(`-${STALE_DAYS} days`) as { item_id: string; platform: string; updated_at: string; attributes: string | null }[];
+     WHERE i.user_id = ? AND pl.status = 'live' AND i.status != 'sold' AND pl.updated_at < datetime('now', ?)`
+  ).all(uid(), `-${STALE_DAYS} days`) as { item_id: string; platform: string; updated_at: string; attributes: string | null }[];
   for (const r of rows) {
     const a = r.attributes ? JSON.parse(r.attributes) : null;
     const name = a ? `${a.brand} ${a.item_type}` : "An item";
@@ -19,12 +21,28 @@ export function checkStaleListings() {
   return rows.length;
 }
 
-export async function runJobs() {
+/** Jobs for the user in context. Deal scans run as often as their plan allows. */
+export async function runJobs(scanMinutes = 30) {
   const sales = await syncEbaySales().catch((e) => {
     notify("system", "Couldn't check eBay for sales", (e as Error).message, "/settings", `salesfail:${new Date().toISOString().slice(0, 13)}`);
     return 0;
   });
-  const deals = await scanAll();
+  let deals = 0;
+  const last = Number(getSetting("last_deal_scan") ?? 0);
+  if (Date.now() - last >= scanMinutes * 60_000 - 60_000) {
+    deals = await scanAll();
+    setSetting("last_deal_scan", String(Date.now()));
+  }
   const stale = checkStaleListings();
   return { sales, deals, stale };
+}
+
+/** Background run for every subscriber (and the owner). */
+export async function runAllJobs() {
+  let users = 0;
+  await forEachActiveUser(async (_u, plan) => {
+    users++;
+    await runJobs(plan.scanMinutes);
+  });
+  return { users };
 }

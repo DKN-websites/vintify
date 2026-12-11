@@ -1,3 +1,4 @@
+import { pageUser, runAs } from "@/lib/auth";
 import Link from "next/link";
 import { Plus, Shirt } from "lucide-react";
 import { listItems } from "@/lib/items";
@@ -7,7 +8,7 @@ import { EmptyState, PageHeader } from "@/components/ui";
 export const metadata = { title: "Inventory" };
 const FILTERS = ["all", "draft", "ready", "listed", "sold"] as const;
 
-export default async function Inventory({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+async function InventoryInner({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const status = (await searchParams).status ?? "all";
   const all = listItems();
   const items = status === "all" ? all : all.filter((i) => i.status === status);
@@ -30,4 +31,9 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
       )}
     </div>
   );
+}
+
+export default async function Inventory(props: Parameters<typeof InventoryInner>[0]) {
+  const { user } = await pageUser();
+  return runAs(user, () => InventoryInner(props));
 }

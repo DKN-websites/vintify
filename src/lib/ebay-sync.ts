@@ -1,4 +1,5 @@
 import { db, getSetting, setSetting } from "./db";
+import { uid } from "./context";
 import { endListing, recentSales, sellConnected } from "./ebay";
 import { getItem, setPlatformStatus } from "./items";
 import { notify } from "./notify";
@@ -17,8 +18,8 @@ export async function syncEbaySales() {
   const lines = await recentSales(since);
   let n = 0;
   for (const l of lines) {
-    const row = (l.sku && (db.prepare("SELECT id FROM items WHERE id = ?").get(l.sku) as { id: string } | undefined)) ||
-      (db.prepare("SELECT item_id id FROM platform_listings WHERE platform = 'ebay' AND external_id LIKE ?").get(`%:${l.legacyItemId}`) as { id: string } | undefined);
+    const row = (l.sku && (db.prepare("SELECT id FROM items WHERE id = ? AND user_id = ?").get(l.sku, uid()) as { id: string } | undefined)) ||
+      (db.prepare("SELECT pl.item_id id FROM platform_listings pl JOIN items i ON i.id = pl.item_id WHERE i.user_id = ? AND pl.platform = 'ebay' AND pl.external_id LIKE ?").get(uid(), `%:${l.legacyItemId}`) as { id: string } | undefined);
     if (!row) continue;
     const item = getItem(row.id);
     if (!item || item.status === "sold") continue;

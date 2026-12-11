@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import { db } from "./db";
+import { uid } from "./context";
 import { notify } from "./notify";
 import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pricing";
 
@@ -26,17 +27,17 @@ const resaleFee = (p: number) => p * 0.033 + 0.2; // worst case of the three pla
 
 // ---------------- watches ----------------
 export function listWatches(): Watch[] {
-  return db.prepare("SELECT * FROM watches ORDER BY created_at DESC").all() as Watch[];
+  return db.prepare("SELECT * FROM watches WHERE user_id = ? ORDER BY created_at DESC").all(uid()) as Watch[];
 }
 export function createWatch(w: { name?: string; query: string; max_price?: number | null; min_profit?: number; include_misspellings?: boolean }) {
   const id = nanoid(10);
-  db.prepare("INSERT INTO watches (id, name, query, max_price, min_profit, include_misspellings) VALUES (?, ?, ?, ?, ?, ?)").run(
-    id, w.name || w.query, w.query, w.max_price ?? null, w.min_profit ?? 8, w.include_misspellings === false ? 0 : 1
+  db.prepare("INSERT INTO watches (id, user_id, name, query, max_price, min_profit, include_misspellings) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    id, uid(), w.name || w.query, w.query, w.max_price ?? null, w.min_profit ?? 8, w.include_misspellings === false ? 0 : 1
   );
-  return db.prepare("SELECT * FROM watches WHERE id = ?").get(id) as Watch;
+  return db.prepare("SELECT * FROM watches WHERE id = ? AND user_id = ?").get(id, uid()) as Watch;
 }
 export function deleteWatch(id: string) {
-  db.prepare("DELETE FROM watches WHERE id = ?").run(id);
+  db.prepare("DELETE FROM watches WHERE id = ? AND user_id = ?").run(id, uid());
 }
 
 // ---------------- deals ----------------
@@ -45,12 +46,12 @@ const hydrate = (r: DealRow): Deal => ({ ...r, reasons: JSON.parse(r.reasons) })
 
 export function listDeals(status?: Deal["status"] | "active"): Deal[] {
   const where = status === "active" ? "status IN ('new','saved')" : status ? "status = ?" : "status != 'dismissed'";
-  const rows = db.prepare(`SELECT * FROM deals WHERE ${where} ORDER BY score DESC, found_at DESC LIMIT 300`).all(...(status && status !== "active" ? [status] : [])) as DealRow[];
+  const rows = db.prepare(`SELECT * FROM deals WHERE user_id = ? AND ${where} ORDER BY score DESC, found_at DESC LIMIT 300`).all(uid(), ...(status && status !== "active" ? [status] : [])) as DealRow[];
   return rows.map(hydrate);
 }
 export function setDealStatus(id: string, status: Deal["status"]) {
-  db.prepare("UPDATE deals SET status = ? WHERE id = ?").run(status, id);
-  const r = db.prepare("SELECT * FROM deals WHERE id = ?").get(id) as DealRow | undefined;
+  db.prepare("UPDATE deals SET status = ? WHERE id = ? AND user_id = ?").run(status, id, uid());
+  const r = db.prepare("SELECT * FROM deals WHERE id = ? AND user_id = ?").get(id, uid()) as DealRow | undefined;
   return r ? hydrate(r) : null;
 }
 
@@ -111,9 +112,9 @@ function analyse(s: EbaySummary, brandWords: string[], viaTypo: boolean): DealRe
 
 export function insertDeal(d: Omit<Deal, "id" | "found_at" | "status">) {
   const res = db.prepare(
-    `INSERT OR IGNORE INTO deals (id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(nanoid(10), d.watch_id, d.source, d.external_id, d.title, d.price, d.shipping, d.currency, d.url, d.image, d.est_resale, d.est_profit, d.score, JSON.stringify(d.reasons), d.listed_at);
+    `INSERT OR IGNORE INTO deals (id, user_id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(nanoid(10), uid(), d.watch_id, d.source, d.external_id, d.title, d.price, d.shipping, d.currency, d.url, d.image, d.est_resale, d.est_profit, d.score, JSON.stringify(d.reasons), d.listed_at);
   return res.changes > 0;
 }
 
@@ -160,7 +161,7 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
         notify("deal", `£${d.est_profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${(d.price + d.shipping).toFixed(2)} on eBay, resells for about £${d.est_resale.toFixed(0)}. Found by “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.external_id)}`, `deal:${d.external_id}`);
     }
   }
-  db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ?").run(w.id);
+  db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ? AND user_id = ?").run(w.id, uid());
   return { found: added, notes };
 }
 

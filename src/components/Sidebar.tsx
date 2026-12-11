@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, Bookmark, LayoutDashboard, Plus, Radar, Settings, Shirt } from "lucide-react";
+import { Bell, Bookmark, CreditCard, LayoutDashboard, Plus, Radar, Settings, Shield, Shirt } from "lucide-react";
 import { Logo } from "./Logo";
 
 const NAV = [
@@ -12,7 +12,10 @@ const NAV = [
   { href: "/saved", label: "Saved", icon: Bookmark },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/billing", label: "Plan and billing", icon: CreditCard },
 ];
+
+export interface SidebarAccount { email: string; plan: string; planId: string; used: number; limit: number; admin: boolean }
 
 function useUnread() {
   const [n, setN] = useState(0);
@@ -27,7 +30,7 @@ function useUnread() {
   return n;
 }
 
-export function Sidebar({ ai, ebay }: { ai: boolean; ebay: boolean }) {
+export function Sidebar({ ai, ebay, account }: { ai: boolean; ebay: boolean; account: SidebarAccount }) {
   const path = usePathname();
   const unread = useUnread();
   const active = (href: string) => path === href || path.startsWith(href + "/") || (href === "/inventory" && path.startsWith("/items"));
@@ -41,7 +44,7 @@ export function Sidebar({ ai, ebay }: { ai: boolean; ebay: boolean }) {
           <Link href="/new" className="btn-primary w-full"><Plus className="h-4 w-4" /> Add item</Link>
         </div>
         <nav className="mt-6 flex-1 space-y-0.5 px-3">
-          {NAV.map(({ href, label, icon: Icon }) => (
+          {[...NAV, ...(account.admin ? [{ href: "/admin", label: "Admin", icon: Shield }] : [])].map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${active(href) ? "bg-brand-50 text-brand-800" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"}`}>
               <Icon className={`h-4.5 w-4.5 ${active(href) ? "text-brand-600" : "text-zinc-400"}`} />
               {label}
@@ -49,11 +52,22 @@ export function Sidebar({ ai, ebay }: { ai: boolean; ebay: boolean }) {
             </Link>
           ))}
         </nav>
-        <div className="m-3 space-y-2 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs">
-          <div className="font-medium text-zinc-700">Connections</div>
-          <Status on={ai} label="Claude AI" />
-          <Status on={ebay} label="eBay API" />
-          {(!ai || !ebay) && <p className="pt-1 text-zinc-500">Add keys to <code className="rounded bg-zinc-200 px-1">.env.local</code> to go live.</p>}
+        <div className="m-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-zinc-800">{account.plan} plan</span>
+            {account.planId === "base" && <Link href="/billing" className="font-semibold text-brand-700 hover:underline">Upgrade</Link>}
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200">
+            <div className={`h-full rounded-full ${account.used >= account.limit ? "bg-amber-500" : "bg-brand-500"}`} style={{ width: `${Math.min(100, (account.used / account.limit) * 100)}%` }} />
+          </div>
+          <div className="mt-1.5 text-zinc-500">{account.used} of {account.limit} items this month</div>
+          <div className="mt-3 truncate border-t border-zinc-200 pt-2 text-zinc-500" title={account.email}>{account.email}</div>
+          {account.admin && (
+            <div className="mt-2 space-y-1.5">
+              <Status on={ai} label="Claude AI" />
+              <Status on={ebay} label="eBay API" />
+            </div>
+          )}
         </div>
       </aside>
 

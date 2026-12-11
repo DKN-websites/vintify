@@ -1,10 +1,11 @@
 import { aiEnabled } from "@/lib/ai";
 import { ebayEnabled } from "@/lib/pricing";
-import { authConfigured } from "@/lib/session";
+import { pageUser } from "@/lib/auth";
 import SettingsView from "./SettingsView";
 
 export const metadata = { title: "Settings" };
 
-export default function Settings() {
-  return <SettingsView ai={aiEnabled()} ebayKeys={ebayEnabled()} auth={authConfigured()} appUrl={process.env.APP_URL ?? ""} />;
+export default async function Settings() {
+  const { user, plan } = await pageUser();
+  return <SettingsView ai={aiEnabled()} ebayKeys={ebayEnabled()} email={user.email} planName={user.is_admin ? "Owner (Pro, free)" : plan!.name} admin={!!user.is_admin} appUrl={process.env.APP_URL ?? ""} />;
 }

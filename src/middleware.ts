@@ -1,16 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { absUrl } from "@/lib/url";
-import { COOKIE, authConfigured, authRequired, verifySession } from "@/lib/session";
+import { COOKIE, sessionConfigured, verifySession } from "@/lib/session";
 
-/** Public: landing, login, photo files (eBay must fetch them), health, cron, eBay webhook, and the extension API (checks its own key). */
-const PUBLIC = [/^\/$/, /^\/login$/, /^\/api\/auth\//, /^\/api\/files\//, /^\/api\/health$/, /^\/api\/jobs$/, /^\/api\/ebay\/account-deletion$/, /^\/api\/ext\//];
+/**
+ * Public: landing, sign in/up, legal pages, photo files (eBay must fetch them), health, cron,
+ * webhooks (eBay, Stripe) and the extension API (which checks its own key).
+ * Everything else needs a signed-in user; plan checks happen in the pages and API routes.
+ */
+const PUBLIC = [
+  /^\/$/, /^\/login$/, /^\/signup$/, /^\/terms$/, /^\/privacy$/,
+  /^\/api\/auth\//, /^\/api\/files\//, /^\/api\/health$/, /^\/api\/jobs$/,
+  /^\/api\/ebay\/account-deletion$/, /^\/api\/ext\//, /^\/api\/stripe\/webhook$/,
+];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  if (PUBLIC.some((r) => r.test(pathname)) || !authRequired()) return NextResponse.next();
+  if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
 
-  if (!authConfigured()) {
-    return new NextResponse("Vintify is not set up yet: set the VINTIFY_PASSWORD environment variable and redeploy.", { status: 503 });
+  if (!sessionConfigured()) {
+    return new NextResponse("Vintify is not set up yet: set the SESSION_SECRET environment variable and redeploy.", { status: 503 });
   }
   if (await verifySession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
 
@@ -19,5 +27,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)"],
 };

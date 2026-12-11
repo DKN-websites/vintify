@@ -2,6 +2,9 @@ import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
 import { db, UPLOAD_DIR } from "./db";
+import { uid } from "./context";
+import { countItemUse } from "./users";
+import { AI_CALLS_PER_ITEM } from "./plans";
 import { enhancePhoto } from "./enhance";
 import { notify } from "./notify";
 import { PLATFORM_RULES } from "./platforms";
@@ -37,19 +40,20 @@ function hydrate(r: Row): Item {
 }
 
 export function getItem(id: string): Item | null {
-  const r = db.prepare("SELECT * FROM items WHERE id = ?").get(id) as Row | undefined;
+  const r = db.prepare("SELECT * FROM items WHERE id = ? AND user_id = ?").get(id, uid()) as Row | undefined;
   return r ? hydrate(r) : null;
 }
 
 export function listItems(): Item[] {
-  return (db.prepare("SELECT * FROM items ORDER BY created_at DESC").all() as Row[]).map(hydrate);
+  return (db.prepare("SELECT * FROM items WHERE user_id = ? ORDER BY created_at DESC").all(uid()) as Row[]).map(hydrate);
 }
 
 const EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif"]);
 
 export async function createItem(files: File[]): Promise<Item> {
   const id = nanoid(10);
-  db.prepare("INSERT INTO items (id) VALUES (?)").run(id);
+  db.prepare("INSERT INTO items (id, user_id) VALUES (?, ?)").run(id, uid());
+  countItemUse();
   let pos = 0;
   for (const f of files) {
     const ext = path.extname(f.name).toLowerCase();
@@ -85,13 +89,21 @@ export function updateItem(id: string, patch: Partial<Pick<Item, "attributes" | 
     next.status,
     id
   );
+  void uid; // ownership already checked by getItem above
   return getItem(id)!;
 }
 
+/** Counts one AI run (identify or rewrite) against the item. False once the per-item cap is hit. */
+export function spendAiCall(id: string) {
+  const r = db.prepare("UPDATE items SET ai_calls = ai_calls + 1 WHERE id = ? AND user_id = ? AND ai_calls < ?").run(id, uid(), AI_CALLS_PER_ITEM);
+  return r.changes > 0;
+}
+
 export function deleteItem(id: string) {
+  if (!getItem(id)) return;
   const photos = db.prepare("SELECT original_file, enhanced_file FROM photos WHERE item_id = ?").all(id) as Photo[];
   for (const p of photos) for (const f of [p.original_file, p.enhanced_file]) if (f) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
-  db.prepare("DELETE FROM items WHERE id = ?").run(id);
+  db.prepare("DELETE FROM items WHERE id = ? AND user_id = ?").run(id, uid());
 }
 
 export function photoPaths(item: Item, which: "original" | "enhanced") {

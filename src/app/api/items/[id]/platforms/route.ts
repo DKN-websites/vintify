@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { withUser } from "@/lib/auth";
 import { setPlatformStatus } from "@/lib/items";
 import { autoEndEbay } from "@/lib/ebay-sync";
 import { PLATFORMS, type Platform } from "@/lib/types";
 
 export const runtime = "nodejs";
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const POST = withUser(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const { platform, action, url } = await req.json();
   if (!(PLATFORMS as readonly string[]).includes(platform) || !["listed", "sold", "delisted"].includes(action))
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
@@ -17,4 +18,4 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 409 });
   }
-}
+});

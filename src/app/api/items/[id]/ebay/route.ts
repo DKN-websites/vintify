@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withUser } from "@/lib/auth";
 import { aspectsFor, EbayError, endListing, publishListing, suggestCategories } from "@/lib/ebay";
 import { parseEbayId } from "@/lib/ebay-sync";
 import { getItem, setPlatformStatus } from "@/lib/items";
@@ -10,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const fail = (e: unknown) => NextResponse.json({ error: (e as Error).message }, { status: e instanceof EbayError ? (e.status >= 500 ? 502 : e.status) : 500 });
 
 /** Category suggestions and item specifics for the chosen category. */
-export async function GET(req: Request, { params }: Ctx) {
+export const GET = withUser(async (req: Request, { params }: Ctx) => {
   const item = getItem((await params).id);
   if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
   try {
@@ -21,10 +22,10 @@ export async function GET(req: Request, { params }: Ctx) {
   } catch (e) {
     return fail(e);
   }
-}
+});
 
 /** Publish (or update) the eBay listing. */
-export async function POST(req: Request, { params }: Ctx) {
+export const POST = withUser(async (req: Request, { params }: Ctx) => {
   const item = getItem((await params).id);
   if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
   if (item.status === "sold") return NextResponse.json({ error: "This item has already sold." }, { status: 409 });
@@ -44,10 +45,10 @@ export async function POST(req: Request, { params }: Ctx) {
   } catch (e) {
     return fail(e);
   }
-}
+});
 
 /** End the eBay listing. */
-export async function DELETE(_: Request, { params }: Ctx) {
+export const DELETE = withUser(async (_: Request, { params }: Ctx) => {
   const item = getItem((await params).id);
   const l = item?.platform_listings.find((x) => x.platform === "ebay");
   const { offerId } = parseEbayId(l?.external_id ?? null);
@@ -58,4 +59,4 @@ export async function DELETE(_: Request, { params }: Ctx) {
   } catch (e) {
     return fail(e);
   }
-}
+});

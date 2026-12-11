@@ -1,5 +1,7 @@
 import crypto from "crypto";
 import { getSetting, setSetting, db } from "./db";
+import { uid } from "./context";
+import { getUser, type User } from "./users";
 import { getItem, listItems, setPlatformStatus, type Item } from "./items";
 import { autoEndEbay } from "./ebay-sync";
 import { ebayEnabled, estimateResale } from "./pricing";
@@ -36,12 +38,12 @@ export function revokeExtensionKey() {
 }
 export const extensionKeyInfo = () => ({ exists: !!getSetting(KEY_SETTING), created: getSetting("extension_key_created") });
 
-/** Returns a 401 response if the request doesn't carry the current extension key. */
-export function checkExtKey(req: Request): Response | null {
-  const stored = getSetting(KEY_SETTING);
+/** The user whose extension key is on the request, or null. */
+export function userForExtKey(req: Request): User | null {
   const got = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (stored && got && crypto.timingSafeEqual(Buffer.from(sha(got)), Buffer.from(stored))) return null;
-  return Response.json({ error: "Extension key missing or out of date. Create a new one in Vintify → Settings." }, { status: 401 });
+  if (!got.startsWith("vfy_")) return null;
+  const row = db.prepare("SELECT user_id FROM user_settings WHERE key = ? AND value = ?").get(KEY_SETTING, sha(got)) as { user_id: string } | undefined;
+  return row ? getUser(row.user_id) : null;
 }
 
 // ---------------- listings for the sell page ----------------
@@ -146,7 +148,7 @@ export async function saveDeal(platform: ExtPlatform, l: SeenListing) {
     watch_id: null, source: platform, external_id: externalId, title: l.title, price: l.price, shipping: 0, currency: "GBP",
     url: l.url, image: l.image ?? null, est_resale: +est.value.toFixed(2), est_profit: s.profit, score: s.score, reasons, listed_at: null,
   });
-  db.prepare("UPDATE deals SET status = 'saved' WHERE external_id = ?").run(externalId);
+  db.prepare("UPDATE deals SET status = 'saved' WHERE external_id = ? AND user_id = ?").run(externalId, uid());
   return { saved: true, external_id: externalId, profit: s.profit, score: s.score };
 }
 

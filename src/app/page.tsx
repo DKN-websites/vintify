@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Bell, Camera, Check, Layers, LineChart, Radar, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { PlanCards } from "@/components/PlanCards";
+import { optionalUser } from "@/lib/auth";
 
 const FEATURES = [
   { icon: Camera, title: "Identify from a photo", body: "Brand, model, size, material and condition read straight from your photos and labels, flaws included." },
@@ -18,13 +20,15 @@ const STEPS = [
 ];
 
 const FAQ = [
-  ["Does Vintify post to Vinted and Depop for me?", "No, on purpose. Neither has a public listing API and both ban bots, so automated posting can get your account closed. Vintify prepares everything and you paste it in, which takes about 30 seconds. eBay has an official API, so direct eBay posting is coming."],
+  ["How much does it cost?", "Base is £5 a month for 40 items, and Pro is £14 a month for 150 items with faster, bigger deal searches. Both include every feature, and you can switch or cancel any time from your billing page."],
+  ["Does Vintify post to Vinted and Depop for me?", "eBay listings go live in one click through eBay's official API. Vinted and Depop have no public API and ban bots, so the Vintify browser extension fills their sell forms for you and you press Post yourself. That keeps your accounts safe."],
   ["Where do prices come from?", "Live comparable listings from eBay's official API, with outliers removed and a discount applied because asking prices run above sale prices. One-click searches let you check Vinted and Depop yourself."],
   ["Is the deal finder a scraper?", "No. It uses eBay's official search API on a schedule, so nothing breaks when a website changes and nothing breaks the rules. For Vinted and Depop it gives you ready-made searches to open yourself."],
   ["Will enhanced photos misrepresent my items?", "No. Colour corrections are capped and nothing on the garment is edited, so stains, pilling and fading stay visible. Buyers get what they see."],
 ];
 
-export default function Landing() {
+export default async function Landing() {
+  const user = await optionalUser();
   return (
     <div className="bg-white">
       <header className="sticky top-0 z-30 border-b border-zinc-100 bg-white/80 backdrop-blur">
@@ -34,9 +38,17 @@ export default function Landing() {
             <a href="#features" className="hover:text-ink">Features</a>
             <a href="#how" className="hover:text-ink">How it works</a>
             <a href="#deals" className="hover:text-ink">Deal finder</a>
+            <a href="#pricing" className="hover:text-ink">Pricing</a>
             <a href="#faq" className="hover:text-ink">FAQ</a>
           </nav>
-          <Link href="/dashboard" className="btn-dark">Open app <ArrowRight className="h-4 w-4" /></Link>
+          {user ? (
+            <Link href="/dashboard" className="btn-dark">Open app <ArrowRight className="h-4 w-4" /></Link>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Link href="/login" className="btn-ghost hidden sm:inline-flex">Sign in</Link>
+              <Link href="/signup" className="btn-dark">Get started <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+          )}
         </div>
       </header>
 
@@ -48,8 +60,8 @@ export default function Landing() {
             <h1 className="mt-5 text-4xl leading-[1.05] font-semibold text-ink sm:text-6xl">Snap it. Price it.<br /><span className="text-brand-600">List it everywhere.</span></h1>
             <p className="mt-5 max-w-lg text-lg text-zinc-600">Vintify turns a few photos into a priced, polished listing for every platform, keeps one inventory so you never sell twice, and finds underpriced stock to flip.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/new" className="btn-primary h-12 px-6 text-base">List your first item <ArrowRight className="h-4 w-4" /></Link>
-              <Link href="/dashboard" className="btn-ghost h-12 px-6 text-base">See the dashboard</Link>
+              <Link href={user ? "/new" : "/signup"} className="btn-primary h-12 px-6 text-base">{user ? "List an item" : "Start from £5 a month"} <ArrowRight className="h-4 w-4" /></Link>
+              <a href="#pricing" className="btn-ghost h-12 px-6 text-base">See pricing</a>
             </div>
             <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-500">
               {["Under a minute per item", "No bots on your accounts", "Honest photos"].map((t) => <span key={t} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-brand-600" /> {t}</span>)}
@@ -121,6 +133,23 @@ export default function Landing() {
         </div>
       </section>
 
+      <section id="pricing" className="bg-zinc-50/70">
+        <div className="mx-auto max-w-4xl px-4 py-24 sm:px-6">
+          <div className="text-center">
+            <h2 className="text-3xl font-semibold text-ink sm:text-4xl">Simple pricing</h2>
+            <p className="mx-auto mt-3 max-w-xl text-zinc-600">Every feature on both plans. Pick how many items you list a month. Switch or cancel any time.</p>
+          </div>
+          <div className="mt-12">
+            <PlanCards action={(id) => (
+              <Link href={user ? `/billing?plan=${id}` : `/signup?plan=${id}`} className={`btn h-11 w-full ${id === "pro" ? "bg-brand-500 text-white hover:bg-brand-400" : "btn-dark"}`}>
+                Choose {id === "pro" ? "Pro" : "Base"} <ArrowRight className="h-4 w-4" />
+              </Link>
+            )} />
+          </div>
+          <p className="mt-6 text-center text-sm text-zinc-500">Payments are handled securely by Stripe. Cancel any time.</p>
+        </div>
+      </section>
+
       <section id="faq" className="mx-auto max-w-3xl px-4 py-24 sm:px-6">
         <h2 className="text-3xl font-semibold text-ink">Questions</h2>
         <div className="mt-8 divide-y divide-zinc-200 border-y border-zinc-200">
@@ -137,14 +166,18 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 px-8 py-14 text-center text-white">
           <h2 className="text-3xl font-semibold sm:text-4xl">Your next listing takes a minute</h2>
           <p className="mx-auto mt-3 max-w-xl text-brand-100">Upload a few photos and see the price, the photos and the listings for every platform.</p>
-          <Link href="/new" className="btn mt-8 h-12 bg-white px-6 text-base text-brand-800 hover:bg-brand-50">Start listing <ArrowRight className="h-4 w-4" /></Link>
+          <Link href={user ? "/new" : "/signup"} className="btn mt-8 h-12 bg-white px-6 text-base text-brand-800 hover:bg-brand-50">{user ? "Start listing" : "Get started"} <ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>
 
       <footer className="border-t border-zinc-100">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-zinc-500 sm:px-6">
           <Logo />
-          <span>Vintify is not affiliated with Vinted, eBay or Depop.</span>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/terms" className="hover:text-ink">Terms</Link>
+            <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+            <span>Vintify is not affiliated with Vinted, eBay or Depop.</span>
+          </div>
         </div>
       </footer>
     </div>
