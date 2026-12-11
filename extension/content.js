@@ -37,7 +37,6 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
     .fab { display:flex; align-items:center; gap:8px; padding:10px 16px; border:0; border-radius:999px; background:#059669; color:#fff; font-size:14px; font-weight:600; cursor:pointer; box-shadow:0 8px 24px rgba(5,150,105,.35); }
     .fab:hover { background:#047857; }
-    .fab b { display:grid; place-items:center; width:22px; height:22px; border-radius:7px; background:#fff; color:#059669; font-size:13px; }
     .panel { position:absolute; right:0; bottom:56px; width:360px; max-height:72vh; display:none; flex-direction:column; background:#fff; color:#18181b; border:1px solid #e4e4e7; border-radius:16px; box-shadow:0 20px 50px rgba(0,0,0,.18); overflow:hidden; font-size:14px; }
     .panel.open { display:flex; }
     .head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:#064e3b; color:#fff; font-weight:600; }
@@ -67,7 +66,7 @@
     input[type=search] { width:100%; padding:8px 10px; border:1px solid #d4d4d8; border-radius:10px; font-size:13px; }
   </style>
   <div class="panel" part="panel"><div class="head"><span>Vintify · ${PNAME}</span><button title="Close">×</button></div><div class="body"></div></div>
-  <button class="fab"><b>V</b>Vintify</button>`;
+  <button class="fab"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M9.6 8 H12.9 L16 12.9 L19.1 8 H22.4 L27 11.2 L25 15 L22.5 13.8 V23.6 Q22.5 25.2 20.9 25.2 H11.1 Q9.5 25.2 9.5 23.6 V13.8 L7 15 L5 11.2 Z" fill="#059669" stroke="#059669" stroke-width="1.1" stroke-linejoin="round"/></svg>Vintify</button>`;
   document.documentElement.appendChild(host);
 
   const panel = root.querySelector(".panel");
