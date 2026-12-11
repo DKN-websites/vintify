@@ -5,11 +5,12 @@ import DealsView from "./DealsView";
 
 export const metadata = { title: "Deal finder" };
 
-function DealsPageInner() {
-  return <DealsView initialWatches={listWatches()} initialDeals={listDeals("active")} live={ebayEnabled()} />;
+function DealsPageInner({ q }: { q: string }) {
+  return <DealsView initialQuery={q} initialWatches={listWatches()} initialDeals={listDeals("active")} live={ebayEnabled()} />;
 }
 
-export default async function DealsPage() {
+export default async function DealsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { user } = await pageUser();
-  return runAs(user, () => DealsPageInner());
+  const q = ((await searchParams).q ?? "").slice(0, 100);
+  return runAs(user, () => DealsPageInner({ q }));
 }

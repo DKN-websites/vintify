@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Radar, Settings, Shield, Shirt, X } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Radar, Search, Settings, Shield, Shirt, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { SearchBar } from "./SearchBar";
 
 /** Each section has its own icon colour so the nav is easy to scan. */
 const NAV = [
@@ -47,6 +48,7 @@ export function Sidebar({ ai, ebay, account }: { ai: boolean; ebay: boolean; acc
         <Link href="/" className="px-5 pt-5 pb-6"><Logo /></Link>
         <div className="px-3">
           <Link href="/new" className="btn-primary w-full"><Plus className="h-4 w-4" /> Add item</Link>
+          <Suspense><SearchBar className="mt-3" /></Suspense>
         </div>
         <nav className="mt-6 flex-1 space-y-0.5 px-3">
           {[...NAV, ...(account.admin ? [ADMIN] : [])].map(({ href, label, icon: Icon, color }) => (
@@ -66,6 +68,7 @@ export function Sidebar({ ai, ebay, account }: { ai: boolean; ebay: boolean; acc
         <div className="flex items-center justify-between px-4 py-2.5">
           <Link href="/dashboard"><Logo /></Link>
           <div className="flex items-center gap-2">
+            <Link href="/search" className="grid h-10 w-10 place-items-center rounded-xl border border-zinc-200 bg-surface" aria-label="Search"><Search className="h-4.5 w-4.5 text-sky-500" /></Link>
             <ThemeToggle />
             <Link href="/notifications" className="relative grid h-10 w-10 place-items-center rounded-xl border border-zinc-200 bg-surface" aria-label="Notifications">
               <Bell className="h-4.5 w-4.5 text-rose-500" />

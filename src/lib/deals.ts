@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { db } from "./db";
-import { uid } from "./context";
+import { me, uid } from "./context";
 import { demoAllowed } from "./mode";
 import { notify } from "./notify";
 import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pricing";
@@ -124,7 +124,9 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
   const found: Omit<Deal, "id" | "found_at" | "status">[] = [];
 
   if (!ebayEnabled() && !demoAllowed()) {
-    notes.push("The deal finder isn't switched on yet. Your search is saved and will run once it is.");
+    notes.push(me().is_admin
+      ? "The deal finder needs eBay keys: add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET in Railway. Your search is saved and will run once they're in."
+      : "The deal finder isn't switched on yet. Your search is saved and will run once it is.");
   } else if (!ebayEnabled()) {
     found.push(...demoDeals(w));
     notes.push("Demo deals: add your eBay keys to scan live listings.");

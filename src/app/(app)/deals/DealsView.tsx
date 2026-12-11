@@ -14,13 +14,13 @@ function ago(iso: string | null) {
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 }
 
-export default function DealsView({ initialWatches, initialDeals, live }: { initialWatches: Watch[]; initialDeals: Deal[]; live: boolean }) {
+export default function DealsView({ initialWatches, initialDeals, live, initialQuery = "" }: { initialWatches: Watch[]; initialDeals: Deal[]; live: boolean; initialQuery?: string }) {
   const [watches, setWatches] = useState(initialWatches);
   const [deals, setDeals] = useState(initialDeals);
   const [filter, setFilter] = useState<DealReason | "all">("all");
   const [watchFilter, setWatchFilter] = useState<string>("all");
   const [sort, setSort] = useState<keyof typeof SORTS>("score");
-  const [form, setForm] = useState({ query: "", max_price: "", min_profit: "8", include_misspellings: true });
+  const [form, setForm] = useState({ query: initialQuery, max_price: "", min_profit: "8", include_misspellings: true });
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
 
@@ -115,9 +115,9 @@ export default function DealsView({ initialWatches, initialDeals, live }: { init
 
           <div className="rounded-2xl border border-zinc-200 bg-surface p-5 text-sm text-zinc-600">
             <div className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand-600" /> How scanning works</div>
-            <p className="mt-2">Searches run on Vintify&apos;s server every 30 minutes through eBay&apos;s official API, so no browser tabs open and nothing breaks when a site changes.</p>
+            <p className="mt-2">Searches run on Vintify&apos;s server every 30 minutes (Pro) or 3 hours (Base) through eBay&apos;s official API, so no browser tabs open and nothing breaks when a site changes.</p>
             <p className="mt-2">Vinted and Depop ban bots and scrapers and can close your account for it, so Vintify never scrapes them. Use the “check by hand” links, and turn on Vinted&apos;s own saved-search alerts for the same searches.</p>
-            {!live && <p className="mt-2 flex gap-1.5 text-amber-700"><Info className="mt-0.5 h-4 w-4 shrink-0" /> Showing sample deals. Add your eBay keys to scan real listings.</p>}
+            {!live && <p className="mt-2 flex gap-1.5 text-amber-700"><Info className="mt-0.5 h-4 w-4 shrink-0" /> Live eBay scanning isn&apos;t switched on yet, so no real deals will appear. Searches you add are saved and start running once eBay is connected. Meanwhile, use the search bar to look on Vinted, eBay and Depop yourself.</p>}
           </div>
         </aside>
 
