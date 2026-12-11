@@ -23,19 +23,41 @@ async function ebayToken() {
   return token.value;
 }
 
-/** Active listings via the official eBay Browse API (application token, no user login needed). */
-async function ebayComparables(q: string): Promise<Comparable[]> {
+export interface EbaySummary {
+  itemId: string;
+  title: string;
+  price?: { value: string; currency: string };
+  condition?: string;
+  itemWebUrl: string;
+  image?: { imageUrl: string };
+  additionalImages?: { imageUrl: string }[];
+  itemCreationDate?: string;
+  shippingOptions?: { shippingCost?: { value: string } }[];
+}
+
+/** Search active listings via the official eBay Browse API (application token, no user login needed). */
+export async function ebaySearch(
+  q: string,
+  opts: { limit?: number; sort?: "newlyListed" | "price"; maxPrice?: number } = {}
+): Promise<EbaySummary[]> {
   const url = new URL(`https://${EBAY_ENV}/buy/browse/v1/item_summary/search`);
   url.searchParams.set("q", q);
-  url.searchParams.set("limit", "50");
-  url.searchParams.set("filter", "buyingOptions:{FIXED_PRICE}");
+  url.searchParams.set("limit", String(opts.limit ?? 50));
+  const filters = ["buyingOptions:{FIXED_PRICE}"];
+  if (opts.maxPrice) filters.push(`price:[..${opts.maxPrice}]`, "priceCurrency:GBP");
+  url.searchParams.set("filter", filters.join(","));
+  if (opts.sort) url.searchParams.set("sort", opts.sort);
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${await ebayToken()}`, "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE },
   });
+  if (res.status === 429) throw new Error("eBay rate limit reached; try again later");
   if (!res.ok) throw new Error(`eBay search failed (${res.status})`);
   const j = await res.json();
-  type Summary = { title: string; price?: { value: string; currency: string }; condition?: string; itemWebUrl: string; image?: { imageUrl: string } };
-  return ((j.itemSummaries ?? []) as Summary[])
+  return (j.itemSummaries ?? []) as EbaySummary[];
+}
+
+async function ebayComparables(q: string): Promise<Comparable[]> {
+  return (await ebaySearch(q))
     .filter((s) => s.price)
     .map((s) => ({
       platform: "ebay" as const,
@@ -47,6 +69,15 @@ async function ebayComparables(q: string): Promise<Comparable[]> {
       image: s.image?.imageUrl,
       sold: false,
     }));
+}
+
+/** Median asking price for a query, discounted toward sold prices. Used by the deal finder. */
+export async function estimateResale(q: string): Promise<{ value: number; count: number }> {
+  const prices = (await ebayComparables(q)).map((c) => c.price).sort((a, b) => a - b);
+  if (prices.length < 4) return { value: 0, count: prices.length };
+  const q1 = quantile(prices, 0.25), q3 = quantile(prices, 0.75), iqr = q3 - q1;
+  const kept = prices.filter((p) => p >= q1 - 1.5 * iqr && p <= q3 + 1.5 * iqr);
+  return { value: quantile(kept, 0.5) * 0.85, count: kept.length };
 }
 
 function quantile(sorted: number[], q: number) {

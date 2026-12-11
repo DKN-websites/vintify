@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
+import { STATUS_BADGE } from "@/components/ui";
 import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
 
 const CONDITIONS: Condition[] = ["new_with_tags", "new_without_tags", "very_good", "good", "satisfactory"];
@@ -63,7 +64,7 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
   async function remove() {
     if (!confirm("Delete this item and its photos?")) return;
     await fetch(`/api/items/${item.id}`, { method: "DELETE" });
-    router.push("/");
+    router.push("/inventory");
     router.refresh();
   }
 
@@ -71,9 +72,9 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">{a ? `${a.brand} ${a.model_name || ""} ${a.item_type}`.replace(/\s+/g, " ") : "New item"}</h1>
-        <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs">{item.status}{item.sold_platform ? ` on ${PLATFORM_RULES[item.sold_platform].name}` : ""}</span>
-        <button onClick={remove} className="ml-auto text-sm text-stone-500 hover:text-red-600">Delete</button>
+        <h1 className="text-2xl font-semibold text-ink sm:text-[28px]">{a ? `${a.brand} ${a.model_name || ""} ${a.item_type}`.replace(/\s+/g, " ") : "New item"}</h1>
+        <span className={`badge capitalize ${STATUS_BADGE[item.status]}`}>{item.status}{item.sold_platform ? ` on ${PLATFORM_RULES[item.sold_platform].name}` : ""}</span>
+        <button onClick={remove} className="btn-ghost btn-sm ml-auto hover:text-red-600">Delete item</button>
       </div>
 
       {step && (
@@ -88,15 +89,15 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card space-y-4 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Item details</h2>
+            <h2 className="text-base font-semibold text-ink">Item details</h2>
             <button className="btn-ghost" onClick={identify} disabled={!!step}>{a ? "Re-identify" : "Identify"}</button>
           </div>
-          {a ? <Attributes attrs={a} onSave={(attributes) => save({ attributes })} busy={!!step} /> : <p className="text-sm text-stone-500">Not identified yet.</p>}
+          {a ? <Attributes attrs={a} onSave={(attributes) => save({ attributes })} busy={!!step} /> : <p className="text-sm text-zinc-500">Not identified yet.</p>}
         </section>
 
         <section className="card space-y-4 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Price</h2>
+            <h2 className="text-base font-semibold text-ink">Price</h2>
             <button className="btn-ghost" onClick={price} disabled={!!step || !a}>{item.pricing ? "Re-check" : "Check prices"}</button>
           </div>
           <Pricing item={item} />
@@ -105,7 +106,7 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
 
       <section className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold">Listings</h2>
+          <h2 className="text-base font-semibold text-ink">Listings</h2>
           <div className="flex gap-3 text-sm">
             {PLATFORMS.map((p) => (
               <label key={p} className="flex items-center gap-1">
@@ -119,7 +120,7 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
         {item.listings ? (
           <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} busy={!!step} />
         ) : (
-          <p className="text-sm text-stone-500">No listings yet.</p>
+          <p className="text-sm text-zinc-500">No listings yet.</p>
         )}
       </section>
     </div>
@@ -131,8 +132,8 @@ function Photos({ item }: { item: Item }) {
   return (
     <section className="card space-y-3 p-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Photos</h2>
-        <div className="flex gap-1 rounded-lg bg-stone-100 p-1 text-sm">
+        <h2 className="text-base font-semibold text-ink">Photos</h2>
+        <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
           <button className={`rounded-md px-3 py-1 ${!showOriginal ? "bg-white shadow-sm" : ""}`} onClick={() => setShowOriginal(false)}>Enhanced</button>
           <button className={`rounded-md px-3 py-1 ${showOriginal ? "bg-white shadow-sm" : ""}`} onClick={() => setShowOriginal(true)}>Original</button>
         </div>
@@ -143,12 +144,12 @@ function Photos({ item }: { item: Item }) {
           return (
             <a key={p.id} href={`/api/files/${f}`} download className="shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/files/${f}`} alt="" className="h-48 w-48 rounded-xl bg-stone-100 object-contain" />
+              <img src={`/api/files/${f}`} alt="" className="h-48 w-48 rounded-xl bg-zinc-100 object-contain" />
             </a>
           );
         })}
       </div>
-      <p className="text-xs text-stone-500">Enhanced photos are square 1600px with corrected white balance, contrast and sharpness. The garment itself isn&apos;t retouched, so flaws stay visible. Click a photo to download it.</p>
+      <p className="text-xs text-zinc-500">Enhanced photos are square 1600px with corrected white balance, contrast and sharpness. The garment itself isn&apos;t retouched, so flaws stay visible. Click a photo to download it.</p>
     </section>
   );
 }
@@ -194,18 +195,18 @@ function Attributes({ attrs, onSave, busy }: { attrs: ItemAttributes; onSave: (a
 
 function Pricing({ item }: { item: Item }) {
   const p = item.pricing;
-  if (!p) return <p className="text-sm text-stone-500">Not priced yet.</p>;
+  if (!p) return <p className="text-sm text-zinc-500">Not priced yet.</p>;
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3 text-center">
         {[["Quick sale", p.quick_sale_price], ["Suggested", p.suggested_price], ["Max", p.max_price]].map(([l, v]) => (
-          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-brand-600 text-white" : "bg-stone-100"}`}>
+          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-brand-600 text-white" : "bg-zinc-100"}`}>
             <div className="text-xs opacity-80">{l}</div>
             <div className="text-2xl font-semibold">£{v}</div>
           </div>
         ))}
       </div>
-      <div className="text-xs text-stone-500">
+      <div className="text-xs text-zinc-500">
         {p.stats.count} comparables for “{p.query}” · range £{p.stats.low.toFixed(0)}–£{p.stats.high.toFixed(0)} · median £{p.stats.median.toFixed(2)} · source {p.source === "ebay_api" ? "eBay API" : "demo data"}
       </div>
       <div>
@@ -218,7 +219,7 @@ function Pricing({ item }: { item: Item }) {
           ))}
         </div>
       </div>
-      <ul className="list-disc space-y-1 pl-5 text-xs text-stone-600">{p.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-600">{p.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       <div className="flex flex-wrap gap-2">
         {p.manual_check_links.map((l) => (
           <a key={l.platform} href={l.url} target="_blank" rel="noreferrer" className="btn-ghost text-xs">Search {PLATFORM_RULES[l.platform].name} ↗</a>
@@ -232,7 +233,7 @@ function Pricing({ item }: { item: Item }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {c.image && <img src={c.image} alt="" className="h-8 w-8 rounded object-cover" />}
               <a href={c.url} target="_blank" rel="noreferrer" className="flex-1 truncate hover:underline">{c.title}</a>
-              <span className="text-xs text-stone-500">{c.condition}</span>
+              <span className="text-xs text-zinc-500">{c.condition}</span>
               <b>£{c.price.toFixed(2)}</b>
             </li>
           ))}
@@ -277,9 +278,9 @@ function Listings({ item, onSave, onStatus, busy }: {
         {drafts.map((d) => {
           const s = item.platform_listings.find((x) => x.platform === d.platform)?.status;
           return (
-            <button key={d.platform} onClick={() => setTab(d.platform)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === d.platform ? "border-brand-600 font-medium" : "border-transparent text-stone-500"}`}>
+            <button key={d.platform} onClick={() => setTab(d.platform)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === d.platform ? "border-brand-600 font-medium" : "border-transparent text-zinc-500"}`}>
               {PLATFORM_RULES[d.platform].name}
-              {s && <span className={`ml-2 rounded-full px-1.5 text-xs ${s === "needs_delist" ? "bg-red-100 text-red-700" : "bg-stone-100"}`}>{pretty(s)}</span>}
+              {s && <span className={`ml-2 rounded-full px-1.5 text-xs ${s === "needs_delist" ? "bg-red-100 text-red-700" : "bg-zinc-100"}`}>{pretty(s)}</span>}
             </button>
           );
         })}
@@ -296,12 +297,12 @@ function Listings({ item, onSave, onStatus, busy }: {
         <div className="space-y-3 lg:col-span-2">
           {r.titleMax > 0 && (
             <label className="block space-y-1">
-              <span className="flex justify-between"><span className="label">Title</span><span className="flex gap-3 text-xs text-stone-500">{l.title.length}/{r.titleMax}<Copy text={l.title} /></span></span>
+              <span className="flex justify-between"><span className="label">Title</span><span className="flex gap-3 text-xs text-zinc-500">{l.title.length}/{r.titleMax}<Copy text={l.title} /></span></span>
               <input className="input" maxLength={r.titleMax} value={l.title} onChange={(e) => update({ title: e.target.value })} />
             </label>
           )}
           <label className="block space-y-1">
-            <span className="flex justify-between"><span className="label">Description</span><span className="flex gap-3 text-xs text-stone-500">{l.description.length}/{r.descriptionMax}<Copy text={l.description} /></span></span>
+            <span className="flex justify-between"><span className="label">Description</span><span className="flex gap-3 text-xs text-zinc-500">{l.description.length}/{r.descriptionMax}<Copy text={l.description} /></span></span>
             <textarea className="input font-mono text-xs" rows={12} maxLength={r.descriptionMax} value={l.description} onChange={(e) => update({ description: e.target.value })} />
           </label>
           {dirty && <button className="btn-primary" disabled={busy} onClick={() => onSave(drafts)}>Save listing edits</button>}
@@ -316,7 +317,7 @@ function Listings({ item, onSave, onStatus, busy }: {
             <dl className="divide-y rounded-lg border text-sm">
               {Object.entries(l.fields).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-2 px-3 py-1.5">
-                  <dt className="w-24 shrink-0 text-stone-500">{k}</dt>
+                  <dt className="w-24 shrink-0 text-zinc-500">{k}</dt>
                   <dd className="flex-1 truncate">{v}</dd>
                   <Copy text={v} />
                 </div>
@@ -326,10 +327,10 @@ function Listings({ item, onSave, onStatus, busy }: {
         </div>
       </div>
 
-      <div className="space-y-3 rounded-xl bg-stone-50 p-4">
+      <div className="space-y-3 rounded-xl bg-zinc-50 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <a className="btn-primary" href={r.sellUrl} target="_blank" rel="noreferrer">Open {r.name} sell page ↗</a>
-          <span className="text-xs text-stone-500">
+          <span className="text-xs text-zinc-500">
             {r.automation === "official_api"
               ? "Direct publishing through eBay's official Sell API is the next phase. For now, copy the fields across."
               : `${r.name} has no public listing API and its terms ban bots, so Vintify prepares everything and you paste it in. This keeps your account safe.`}

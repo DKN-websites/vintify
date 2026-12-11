@@ -32,6 +32,9 @@ src/lib/pricing.ts    eBay comparables, outlier removal, condition-adjusted pric
 src/lib/enhance.ts    white balance, contrast, sharpen, 1600px square canvas
 src/lib/platforms.ts  per-platform title/description limits, tone, fees, sell/search URLs
 src/lib/items.ts      inventory + double-sell protection (sold on one → others flagged "needs delist")
+src/lib/deals.ts      deal finder: watches, eBay scans, misspelling search, profit scoring
+src/lib/notify.ts     notifications (deduplicated)
+src/lib/jobs.ts       scheduled jobs: deal scans + stale listing checks
 src/app/api/...       REST routes used by the UI
 ```
 
@@ -44,6 +47,20 @@ src/app/api/...       REST routes used by the UI
 5. **Listings**: title, description, hashtags and form fields per platform, with hard limits enforced (eBay 80-char titles, Depop 1000-char descriptions…). Copy buttons and a link to each sell page.
 6. **Inventory**: mark an item listed / sold / removed on each platform. Selling it anywhere flags every other live listing in red and blocks relisting.
 
+## Deal finder, saved items and notifications
+
+- **Deal finder** (`/deals`): add a search such as "Ralph Lauren knit jumper". Vintify values it from eBay comparables, then scans eBay's official Browse API (newest first, under your max price) every 30 minutes. Each hit is scored 0 to 100 by profit after resale fees and postage, with bonuses for:
+  - **Underpriced**: total cost under 70% of the resale value
+  - **Misspelt brand**: found via common typos ("Ralph Loren", "Carhart"), so few buyers see it
+  - **Weak listing**: fewer than 2 photos or a vague title, so you can relist it better
+  - **Just listed**: in the last 24 hours
+- **Saved** (`/saved`): bookmark deals to decide on later, and mark ones you bought.
+- **Notifications** (`/notifications`, bell in the sidebar): deals scoring 60+, "sold on X, remove it from Y" alerts, and listings live for 14+ days that need a refresh. Each event notifies once.
+- **Scheduler**: starts with the server (`src/instrumentation.ts`). On serverless hosting, call `POST /api/jobs` from a cron instead and set `CRON_SECRET`.
+
+### Why not a browser bot that searches and pastes?
+Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, each search has "check by hand" links, and Vinted's own saved-search alerts cover the rest.
+
 ## Platform rules (important)
 
 - **eBay**: official APIs exist for searching (Browse), and for listing, revising and ending items (Sell Inventory API, needs the seller to sign in with eBay OAuth). Fully automatable within terms.
@@ -54,5 +71,5 @@ src/app/api/...       REST routes used by the UI
 
 - **Phase 2, publish and sync**: eBay seller sign-in (OAuth) → publish, revise, end listings via the Sell Inventory API; eBay order notifications auto-mark items sold and raise delist alerts. Vinted/Depop: sale emails parsed (from the seller's own inbox, with consent) to auto-mark sold.
 - **Phase 3, relist**: scheduled "refresh" reminders for stale listings; eBay end-and-relist via API.
-- **Phase 4, deal finder**: eBay Browse API watches for underpriced, misspelt-brand and poorly photographed listings, scored by profit after fees and postage. Vinted/Depop deals via saved searches the user opens themselves (no scraping).
+- **Phase 4, alerts everywhere**: email and phone push for notifications.
 - **Accounts**: auth (e.g. Auth.js), Postgres, S3 photo storage, background-removal option.

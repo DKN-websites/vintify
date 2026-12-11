@@ -1,0 +1,198 @@
+import { nanoid } from "nanoid";
+import { db } from "./db";
+import { notify } from "./notify";
+import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pricing";
+
+/**
+ * Deal finder.
+ *
+ * Runs server-side on a schedule against eBay's official Browse API, so it needs no browser,
+ * can't be blocked by page changes, and stays inside eBay's terms. Vinted and Depop forbid
+ * scraping and automated browsing, so they're covered with saved-search links that open in
+ * the user's own browser (and the platforms' own saved-search alerts), never by a bot.
+ */
+
+export type DealReason = "underpriced" | "misspelt" | "poor_listing" | "new";
+export interface Watch { id: string; name: string; query: string; max_price: number | null; min_profit: number; include_misspellings: number; created_at: string; last_scan_at: string | null }
+export interface Deal {
+  id: string; watch_id: string | null; source: string; external_id: string; title: string; price: number; shipping: number;
+  currency: string; url: string; image: string | null; est_resale: number; est_profit: number; score: number;
+  reasons: DealReason[]; listed_at: string | null; found_at: string; status: "new" | "saved" | "dismissed" | "bought";
+}
+
+/** Postage you pay to send it on, and selling fees, when you resell. Editable assumptions. */
+export const RESALE_POSTAGE = 3.5;
+const resaleFee = (p: number) => p * 0.033 + 0.2; // worst case of the three platforms (Depop payment processing)
+
+// ---------------- watches ----------------
+export function listWatches(): Watch[] {
+  return db.prepare("SELECT * FROM watches ORDER BY created_at DESC").all() as Watch[];
+}
+export function createWatch(w: { name?: string; query: string; max_price?: number | null; min_profit?: number; include_misspellings?: boolean }) {
+  const id = nanoid(10);
+  db.prepare("INSERT INTO watches (id, name, query, max_price, min_profit, include_misspellings) VALUES (?, ?, ?, ?, ?, ?)").run(
+    id, w.name || w.query, w.query, w.max_price ?? null, w.min_profit ?? 8, w.include_misspellings === false ? 0 : 1
+  );
+  return db.prepare("SELECT * FROM watches WHERE id = ?").get(id) as Watch;
+}
+export function deleteWatch(id: string) {
+  db.prepare("DELETE FROM watches WHERE id = ?").run(id);
+}
+
+// ---------------- deals ----------------
+type DealRow = Omit<Deal, "reasons"> & { reasons: string };
+const hydrate = (r: DealRow): Deal => ({ ...r, reasons: JSON.parse(r.reasons) });
+
+export function listDeals(status?: Deal["status"] | "active"): Deal[] {
+  const where = status === "active" ? "status IN ('new','saved')" : status ? "status = ?" : "status != 'dismissed'";
+  const rows = db.prepare(`SELECT * FROM deals WHERE ${where} ORDER BY score DESC, found_at DESC LIMIT 300`).all(...(status && status !== "active" ? [status] : [])) as DealRow[];
+  return rows.map(hydrate);
+}
+export function setDealStatus(id: string, status: Deal["status"]) {
+  db.prepare("UPDATE deals SET status = ? WHERE id = ?").run(status, id);
+  const r = db.prepare("SELECT * FROM deals WHERE id = ?").get(id) as DealRow | undefined;
+  return r ? hydrate(r) : null;
+}
+
+// ---------------- misspellings ----------------
+const KNOWN: Record<string, string[]> = {
+  "ralph lauren": ["ralph loren", "ralf lauren", "ralph lauran"],
+  "stone island": ["stone islnd", "stoneisland", "stone iland"],
+  carhartt: ["carhart", "carhartt wip", "carharrt"],
+  adidas: ["addidas", "adiddas", "adidass"],
+  nike: ["nkie", "nikee"],
+  "the north face": ["north face", "northface", "north fase"],
+  patagonia: ["patagonia", "patagonai", "patogonia"],
+  "levi's": ["levis", "levies", "levi"],
+  "tommy hilfiger": ["tommy hilfigger", "tommy hilfiger", "tomy hilfiger"],
+  burberry: ["burbery", "burberrys", "burbury"],
+  "arc'teryx": ["arcteryx", "arc teryx", "arcterix"],
+  "dr. martens": ["doc martens", "dr martins", "doc martins"],
+  "lacoste": ["lacost", "lacosta"],
+  "barbour": ["barbor", "barbur"],
+};
+
+/** Common seller typos for the brand in a query, so we can find listings buyers never see. */
+export function misspellings(query: string): string[] {
+  const q = query.toLowerCase();
+  for (const [brand, typos] of Object.entries(KNOWN)) {
+    if (q.includes(brand)) return typos.filter((t) => t !== brand).slice(0, 3).map((t) => q.replace(brand, t));
+  }
+  // Fallback: drop one doubled letter or swap two letters in the first word
+  const [first, ...rest] = q.split(" ");
+  if (!first || first.length < 5) return [];
+  const out = new Set<string>();
+  const dbl = first.match(/(.)\1/);
+  if (dbl) out.add(first.replace(dbl[0], dbl[1]));
+  out.add(first.slice(0, 2) + first[3] + first[2] + first.slice(4));
+  return [...out].slice(0, 2).map((w) => [w, ...rest].join(" "));
+}
+
+// ---------------- scoring ----------------
+function score(price: number, est: number, reasons: DealReason[]) {
+  const profit = est - price - RESALE_POSTAGE - resaleFee(est);
+  const margin = est ? profit / est : 0;
+  // A 50% margin after all costs is an excellent flip and earns the full 70 base points
+  let s = Math.round(Math.max(0, Math.min(1, margin / 0.5)) * 70);
+  if (reasons.includes("misspelt")) s += 12;
+  if (reasons.includes("poor_listing")) s += 8;
+  if (reasons.includes("new")) s += 10;
+  return { profit: +profit.toFixed(2), score: Math.min(100, s) };
+}
+
+function analyse(s: EbaySummary, brandWords: string[], viaTypo: boolean): DealReason[] {
+  const r: DealReason[] = [];
+  const t = s.title.toLowerCase();
+  if (viaTypo || !brandWords.every((w) => t.includes(w))) r.push("misspelt");
+  if ((s.additionalImages?.length ?? 0) < 2 || s.title.length < 30) r.push("poor_listing");
+  if (s.itemCreationDate && Date.now() - Date.parse(s.itemCreationDate) < 24 * 3600 * 1000) r.push("new");
+  return r;
+}
+
+function insertDeal(d: Omit<Deal, "id" | "found_at" | "status">) {
+  const res = db.prepare(
+    `INSERT OR IGNORE INTO deals (id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(nanoid(10), d.watch_id, d.source, d.external_id, d.title, d.price, d.shipping, d.currency, d.url, d.image, d.est_resale, d.est_profit, d.score, JSON.stringify(d.reasons), d.listed_at);
+  return res.changes > 0;
+}
+
+export async function scanWatch(w: Watch): Promise<{ found: number; notes: string[] }> {
+  const notes: string[] = [];
+  const found: Omit<Deal, "id" | "found_at" | "status">[] = [];
+
+  if (!ebayEnabled()) {
+    found.push(...demoDeals(w));
+    notes.push("Demo deals: add your eBay keys to scan live listings.");
+  } else {
+    const est = await estimateResale(w.query);
+    if (!est.value) {
+      notes.push(`Not enough comparables to value "${w.query}". Try a broader search.`);
+    } else {
+      const brandWords = w.query.toLowerCase().split(" ").slice(0, 1);
+      const queries: [string, boolean][] = [[w.query, false], ...(w.include_misspellings ? misspellings(w.query).map((q) => [q, true] as [string, boolean]) : [])];
+      const maxPrice = w.max_price ?? Math.floor(est.value * 0.7);
+      for (const [q, typo] of queries) {
+        const results = await ebaySearch(q, { sort: "newlyListed", maxPrice, limit: 50 });
+        for (const s of results) {
+          if (!s.price) continue;
+          const price = parseFloat(s.price.value);
+          const shipping = parseFloat(s.shippingOptions?.[0]?.shippingCost?.value ?? "0");
+          const reasons = analyse(s, brandWords, typo);
+          const { profit, score: sc } = score(price + shipping, est.value, reasons);
+          if (profit < w.min_profit) continue;
+          if (price + shipping < est.value * 0.7) reasons.unshift("underpriced");
+          found.push({
+            watch_id: w.id, source: "ebay", external_id: `ebay:${s.itemId}`, title: s.title, price, shipping,
+            currency: s.price.currency, url: s.itemWebUrl, image: s.image?.imageUrl ?? null,
+            est_resale: +est.value.toFixed(2), est_profit: profit, score: sc, reasons, listed_at: s.itemCreationDate ?? null,
+          });
+        }
+      }
+    }
+  }
+
+  let added = 0;
+  for (const d of found) {
+    if (insertDeal(d)) {
+      added++;
+      if (d.score >= 60)
+        notify("deal", `£${d.est_profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${(d.price + d.shipping).toFixed(2)} on eBay, resells for about £${d.est_resale.toFixed(0)}. Found by “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.external_id)}`, `deal:${d.external_id}`);
+    }
+  }
+  db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ?").run(w.id);
+  return { found: added, notes };
+}
+
+export async function scanAll() {
+  let total = 0;
+  for (const w of listWatches()) {
+    try {
+      total += (await scanWatch(w)).found;
+    } catch (e) {
+      notify("system", `Deal scan failed for “${w.name}”`, (e as Error).message, "/deals", `scanfail:${w.id}:${new Date().toISOString().slice(0, 13)}`);
+    }
+  }
+  return total;
+}
+
+// ---------------- demo ----------------
+function demoDeals(w: Watch): Omit<Deal, "id" | "found_at" | "status">[] {
+  const base = 40 + (w.query.length % 5) * 8;
+  const variants: [string, number, DealReason[]][] = [
+    [`${w.query} - great condition`, 0.3, ["underpriced", "new"]],
+    [misspellings(w.query)[0] ? `${misspellings(w.query)[0]} vintage` : `${w.query} vintage`, 0.36, ["misspelt", "underpriced"]],
+    [`${w.query.split(" ")[0]} top`, 0.55, ["poor_listing"]],
+    [`${w.query} size L bundle`, 0.6, ["new"]],
+  ];
+  const hour = new Date().toISOString().slice(0, 13);
+  return variants.map(([title, f, reasons], i) => {
+    const price = +(base * f).toFixed(2);
+    const { profit, score: sc } = score(price + 3.2, base * 0.85, reasons);
+    return {
+      watch_id: w.id, source: "demo", external_id: `demo:${w.id}:${hour}:${i}`, title, price, shipping: 3.2, currency: "GBP",
+      url: `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(w.query)}&_sop=10`, image: null,
+      est_resale: +(base * 0.85).toFixed(2), est_profit: profit, score: sc, reasons, listed_at: new Date(Date.now() - i * 3.6e6).toISOString(),
+    };
+  });
+}

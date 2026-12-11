@@ -3,6 +3,8 @@ import path from "path";
 import { nanoid } from "nanoid";
 import { db, UPLOAD_DIR } from "./db";
 import { enhancePhoto } from "./enhance";
+import { notify } from "./notify";
+import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
 export interface Photo { id: string; position: number; original_file: string; enhanced_file: string | null }
@@ -114,6 +116,12 @@ export const setPlatformStatus = db.transaction(
     if (action === "sold") {
       db.prepare("UPDATE items SET status = 'sold', sold_platform = ? WHERE id = ?").run(platform, id);
       db.prepare("UPDATE platform_listings SET status = 'needs_delist', updated_at = datetime('now') WHERE item_id = ? AND platform != ? AND status = 'live'").run(id, platform);
+      const others = (db.prepare("SELECT platform FROM platform_listings WHERE item_id = ? AND status = 'needs_delist'").all(id) as { platform: string }[]).map((r) => r.platform);
+      const name = item.attributes ? `${item.attributes.brand} ${item.attributes.item_type}` : "An item";
+      const nm = (p: string) => PLATFORM_RULES[p as Platform].name;
+      const list = others.map(nm).join(" and ");
+      if (others.length)
+        notify("delist", `Sold on ${nm(platform)}: remove it from ${list} now`, `${name} sold on ${nm(platform)}. It's still live on ${list}, so delete those listings to avoid selling it twice.`, `/items/${id}`, `delist:${id}`);
     } else if (item.status !== "sold") {
       const live = db.prepare("SELECT COUNT(*) n FROM platform_listings WHERE item_id = ? AND status = 'live'").get(id) as { n: number };
       db.prepare("UPDATE items SET status = ? WHERE id = ?").run(live.n > 0 ? "listed" : item.listings ? "ready" : "draft", id);

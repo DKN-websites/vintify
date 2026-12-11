@@ -1,81 +1,204 @@
 import Link from "next/link";
-import { listItems } from "@/lib/items";
-import { PLATFORM_RULES } from "@/lib/platforms";
+import { ArrowRight, Bell, Camera, Check, Layers, LineChart, Radar, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { Logo } from "@/components/Logo";
 
-export const dynamic = "force-dynamic";
+const FEATURES = [
+  { icon: Camera, title: "Identify from a photo", body: "Brand, model, size, material and condition read straight from your photos and labels, flaws included." },
+  { icon: LineChart, title: "Price it in seconds", body: "Comparable listings with outliers removed, adjusted for condition. Quick-sale, suggested and max prices, after fees." },
+  { icon: Wand2, title: "Photos that sell", body: "Square, bright, colour-corrected shots on a clean background. Honest: the garment itself is never retouched." },
+  { icon: Sparkles, title: "Listings written for you", body: "A title, description, hashtags and every form field, tuned to each platform's limits and style." },
+  { icon: Layers, title: "Never sell twice", body: "One inventory across Vinted, eBay and Depop. Sell anywhere and every other listing is flagged to remove at once." },
+  { icon: Radar, title: "Deal finder", body: "Watches eBay around the clock for underpriced, misspelt and badly listed stock, scored by real profit." },
+];
 
-const STATUS_STYLE: Record<string, string> = {
-  draft: "bg-stone-100 text-stone-700",
-  ready: "bg-sky-100 text-sky-800",
-  listed: "bg-brand-100 text-brand-700",
-  sold: "bg-violet-100 text-violet-800",
-};
+const STEPS = [
+  ["Snap", "Take a few photos: front, back, labels and any flaws."],
+  ["Review", "Check the details, price and listings. Change anything you like."],
+  ["List", "Copy each listing across in seconds. Mark it live and Vintify tracks it."],
+];
 
-export default function Home() {
-  const items = listItems();
-  const toDelist = items.flatMap((i) => i.platform_listings.filter((l) => l.status === "needs_delist").map((l) => ({ item: i, l })));
-  const listed = items.filter((i) => i.status === "listed");
-  const value = listed.reduce((s, i) => s + (i.pricing?.suggested_price ?? 0), 0);
+const FAQ = [
+  ["Does Vintify post to Vinted and Depop for me?", "No, on purpose. Neither has a public listing API and both ban bots, so automated posting can get your account closed. Vintify prepares everything and you paste it in, which takes about 30 seconds. eBay has an official API, so direct eBay posting is coming."],
+  ["Where do prices come from?", "Live comparable listings from eBay's official API, with outliers removed and a discount applied because asking prices run above sale prices. One-click searches let you check Vinted and Depop yourself."],
+  ["Is the deal finder a scraper?", "No. It uses eBay's official search API on a schedule, so nothing breaks when a website changes and nothing breaks the rules. For Vinted and Depop it gives you ready-made searches to open yourself."],
+  ["Will enhanced photos misrepresent my items?", "No. Colour corrections are capped and nothing on the garment is edited, so stains, pilling and fading stay visible. Buyers get what they see."],
+];
 
+export default function Landing() {
   return (
-    <div className="space-y-8">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Inventory</h1>
-          <p className="text-sm text-stone-500">
-            {items.length} items · {listed.length} live · £{value} listed value · {items.filter((i) => i.status === "sold").length} sold
-          </p>
+    <div className="bg-white">
+      <header className="sticky top-0 z-30 border-b border-zinc-100 bg-white/80 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+          <Logo />
+          <nav className="hidden gap-8 text-sm text-zinc-600 md:flex">
+            <a href="#features" className="hover:text-ink">Features</a>
+            <a href="#how" className="hover:text-ink">How it works</a>
+            <a href="#deals" className="hover:text-ink">Deal finder</a>
+            <a href="#faq" className="hover:text-ink">FAQ</a>
+          </nav>
+          <Link href="/dashboard" className="btn-dark">Open app <ArrowRight className="h-4 w-4" /></Link>
         </div>
-        <Link href="/new" className="btn-primary">+ New item</Link>
-      </div>
+      </header>
 
-      {toDelist.length > 0 && (
-        <div className="card border-red-300 bg-red-50 p-4">
-          <p className="font-medium text-red-800">Remove these listings now to avoid selling twice:</p>
-          <ul className="mt-2 space-y-1 text-sm text-red-800">
-            {toDelist.map(({ item, l }) => (
-              <li key={item.id + l.platform}>
-                <Link className="underline" href={`/items/${item.id}`}>{item.attributes?.brand} {item.attributes?.item_type}</Link>{" "}
-                sold on {item.sold_platform && PLATFORM_RULES[item.sold_platform].name}; still live on <b>{PLATFORM_RULES[l.platform].name}</b>
-              </li>
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_70%_-10%,theme(colors.brand.100),transparent),radial-gradient(40rem_20rem_at_0%_10%,theme(colors.emerald.50),transparent)]" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pt-16 pb-20 sm:px-6 lg:grid-cols-2 lg:pt-24">
+          <div>
+            <span className="badge bg-white text-brand-700 shadow-soft ring-1 ring-brand-200">For Vinted, eBay and Depop sellers</span>
+            <h1 className="mt-5 text-4xl leading-[1.05] font-semibold text-ink sm:text-6xl">Snap it. Price it.<br /><span className="text-brand-600">List it everywhere.</span></h1>
+            <p className="mt-5 max-w-lg text-lg text-zinc-600">Vintify turns a few photos into a priced, polished listing for every platform, keeps one inventory so you never sell twice, and finds underpriced stock to flip.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/new" className="btn-primary h-12 px-6 text-base">List your first item <ArrowRight className="h-4 w-4" /></Link>
+              <Link href="/dashboard" className="btn-ghost h-12 px-6 text-base">See the dashboard</Link>
+            </div>
+            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-500">
+              {["Under a minute per item", "No bots on your accounts", "Honest photos"].map((t) => <span key={t} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-brand-600" /> {t}</span>)}
+            </div>
+          </div>
+          <HeroMock />
+        </div>
+      </section>
+
+      <section className="border-y border-zinc-100 bg-zinc-50/60">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-14 gap-y-4 px-4 py-8 text-xl font-semibold text-zinc-400 sm:px-6">
+          <span className="text-sm font-medium text-zinc-500">Works with</span><span>Vinted</span><span>eBay</span><span>Depop</span>
+        </div>
+      </section>
+
+      <section id="features" className="mx-auto max-w-6xl px-4 py-24 sm:px-6">
+        <div className="max-w-2xl">
+          <h2 className="text-3xl font-semibold text-ink sm:text-4xl">Everything between the wardrobe and the sale</h2>
+          <p className="mt-3 text-lg text-zinc-600">The slow parts of reselling, done for you, with you in control of every listing.</p>
+        </div>
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(({ icon: Icon, title, body }) => (
+            <div key={title} className="card p-6">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon className="h-5 w-5" /></span>
+              <h3 className="mt-4 font-semibold text-ink">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="how" className="bg-ink text-white">
+        <div className="mx-auto max-w-6xl px-4 py-24 sm:px-6">
+          <h2 className="text-3xl font-semibold sm:text-4xl">From photo to listed in three steps</h2>
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {STEPS.map(([t, b], i) => (
+              <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-500 text-sm font-semibold">{i + 1}</span>
+                <h3 className="mt-4 text-lg font-semibold">{t}</h3>
+                <p className="mt-1 text-sm text-zinc-300">{b}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="deals" className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-24 sm:px-6 lg:grid-cols-2">
+        <div>
+          <span className="badge bg-amber-50 text-amber-700 ring-1 ring-amber-200">Deal finder</span>
+          <h2 className="mt-4 text-3xl font-semibold text-ink sm:text-4xl">Stock that pays for itself, found while you sleep</h2>
+          <p className="mt-3 text-lg text-zinc-600">Tell Vintify what you flip. It values it from real listings, then watches for anything well under that price.</p>
+          <ul className="mt-6 space-y-3 text-zinc-700">
+            {[["Underpriced", "listed well below what it resells for"], ["Misspelt brands", "“Ralph Loren”, “Carhart”: listings most buyers never see"], ["Weak listings", "one blurry photo or a vague title, ready to relist properly"], ["Just listed", "be first to the bargains"]].map(([a, b]) => (
+              <li key={a} className="flex gap-3"><Check className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" /><span><b className="text-ink">{a}</b>: {b}</span></li>
             ))}
           </ul>
+          <div className="mt-6 flex items-center gap-2 text-sm text-zinc-600"><Bell className="h-4 w-4 text-brand-600" /> Get notified when a deal scores 60 or more.</div>
         </div>
-      )}
+        <DealMock />
+      </section>
 
-      {items.length === 0 ? (
-        <div className="card p-12 text-center">
-          <p className="text-lg font-medium">No items yet</p>
-          <p className="mt-1 text-sm text-stone-500">Upload photos of a piece of clothing to price it and write its listings.</p>
-          <Link href="/new" className="btn-primary mt-4">Add your first item</Link>
+      <section className="bg-brand-50/60">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-16 sm:px-6 md:flex-row md:items-center">
+          <ShieldCheck className="h-12 w-12 shrink-0 text-brand-600" />
+          <div>
+            <h2 className="text-2xl font-semibold text-ink">Built to keep your seller accounts safe</h2>
+            <p className="mt-2 max-w-3xl text-zinc-600">Vintify only automates what platforms allow. It uses eBay&apos;s official APIs, and never runs bots or scrapers on Vinted or Depop, where they break the rules and get accounts banned. You stay in control of every post.</p>
+          </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {items.map((i) => {
-            const p = i.photos[0];
-            return (
-              <Link key={i.id} href={`/items/${i.id}`} className="card overflow-hidden transition hover:shadow-md">
-                {p && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={`/api/files/${p.enhanced_file ?? p.original_file}`} alt="" className="aspect-square w-full object-cover" />
-                )}
-                <div className="space-y-1 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium">
-                      {i.attributes ? `${i.attributes.brand} ${i.attributes.item_type}` : "Not identified yet"}
-                    </span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[i.status]}`}>{i.status}</span>
-                  </div>
-                  <div className="text-sm text-stone-500">
-                    {i.attributes?.size && `Size ${i.attributes.size} · `}
-                    {i.pricing ? `£${i.pricing.suggested_price}` : "unpriced"}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+      </section>
+
+      <section id="faq" className="mx-auto max-w-3xl px-4 py-24 sm:px-6">
+        <h2 className="text-3xl font-semibold text-ink">Questions</h2>
+        <div className="mt-8 divide-y divide-zinc-200 border-y border-zinc-200">
+          {FAQ.map(([q, a]) => (
+            <details key={q} className="group py-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-ink">{q}<span className="ml-4 text-zinc-400 transition group-open:rotate-45">+</span></summary>
+              <p className="mt-3 text-zinc-600">{a}</p>
+            </details>
+          ))}
         </div>
-      )}
+      </section>
+
+      <section className="px-4 pb-24 sm:px-6">
+        <div className="mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 px-8 py-14 text-center text-white">
+          <h2 className="text-3xl font-semibold sm:text-4xl">Your next listing takes a minute</h2>
+          <p className="mx-auto mt-3 max-w-xl text-brand-100">Upload a few photos and see the price, the photos and the listings for every platform.</p>
+          <Link href="/new" className="btn mt-8 h-12 bg-white px-6 text-base text-brand-800 hover:bg-brand-50">Start listing <ArrowRight className="h-4 w-4" /></Link>
+        </div>
+      </section>
+
+      <footer className="border-t border-zinc-100">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-zinc-500 sm:px-6">
+          <Logo />
+          <span>Vintify is not affiliated with Vinted, eBay or Depop.</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function HeroMock() {
+  return (
+    <div className="relative">
+      <div className="card overflow-hidden shadow-lift">
+        <div className="flex items-center gap-1.5 border-b border-zinc-100 px-4 py-3"><span className="h-2.5 w-2.5 rounded-full bg-zinc-200" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-200" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-200" /><span className="ml-3 text-xs text-zinc-400">vintify · item</span></div>
+        <div className="grid gap-5 p-5 sm:grid-cols-[160px_minmax(0,1fr)]">
+          <div className="grid aspect-square place-items-center rounded-xl bg-[#ecebe6]">
+            <svg viewBox="0 0 120 120" className="w-3/4"><path d="M42 18q18-10 36 0l26 14-8 22-10-6v56H34V48l-10 6-8-22z" fill="#3f5b46" /><path d="M48 19q12 16 24 0" fill="none" stroke="#0003" strokeWidth="3" /><rect x="46" y="70" width="28" height="18" rx="3" fill="#0002" /></svg>
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-brand-700">Identified · 94% sure</div>
+            <div className="mt-1 text-lg font-semibold text-ink">Patagonia Synchilla fleece</div>
+            <div className="text-sm text-zinc-500">Men&apos;s M · Forest green · Very good</div>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              {[["Quick", "£32"], ["Suggested", "£38"], ["Max", "£45"]].map(([l, v], i) => (
+                <div key={l} className={`rounded-xl p-2 ${i === 1 ? "bg-brand-600 text-white" : "bg-zinc-100"}`}><div className="text-[10px] opacity-80">{l}</div><div className="text-lg font-semibold">{v}</div></div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-zinc-100 p-5">
+          <div className="flex gap-4 text-sm"><span className="border-b-2 border-brand-600 pb-1 font-medium">Vinted</span><span className="text-zinc-400">eBay</span><span className="text-zinc-400">Depop</span></div>
+          <div className="mt-3 rounded-xl bg-zinc-50 p-3 font-mono text-xs leading-relaxed text-zinc-600">Patagonia Synchilla Snap-T fleece in forest green, men&apos;s M. Very good condition, light bobbling on cuffs (pictured). Pit to pit __ cm…<br /><span className="text-brand-700">#patagonia #fleece #gorpcore #outdoor</span></div>
+        </div>
+      </div>
+      <div className="absolute -bottom-6 -left-4 hidden rounded-2xl border border-zinc-200 bg-white p-3 shadow-lift sm:flex sm:items-center sm:gap-3">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-red-50 text-red-600"><Bell className="h-4.5 w-4.5" /></span>
+        <div className="text-xs"><div className="font-semibold text-ink">Sold on Depop</div><div className="text-zinc-500">Remove it from Vinted and eBay now</div></div>
+      </div>
+    </div>
+  );
+}
+
+function DealMock() {
+  const rows = [["Ralph Loren cable knit jumper L", "£9.99", "£31", ["Misspelt", "Underpriced"]], ["Carhartt Detroit jacket", "£28.00", "£54", ["Just listed"]], ["Barbour wax jacket mens", "£35.00", "£63", ["Weak listing"]]] as const;
+  return (
+    <div className="card divide-y divide-zinc-100 overflow-hidden shadow-lift">
+      {rows.map(([t, p, pr, tags]) => (
+        <div key={t} className="flex items-center gap-4 p-4">
+          <div className="h-14 w-14 shrink-0 rounded-xl bg-gradient-to-br from-zinc-100 to-zinc-200" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium text-ink">{t}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{tags.map((g) => <span key={g} className="badge bg-brand-50 text-brand-700 ring-1 ring-brand-200">{g}</span>)}</div>
+          </div>
+          <div className="text-right"><div className="text-sm font-semibold">{p}</div><div className="text-xs text-brand-700">+{pr} profit</div></div>
+        </div>
+      ))}
+      <div className="bg-zinc-50 px-4 py-3 text-xs text-zinc-500">Sample results for illustration</div>
     </div>
   );
 }

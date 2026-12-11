@@ -39,6 +39,46 @@ function open() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (item_id, platform)
     );
+    CREATE TABLE IF NOT EXISTS watches (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      query TEXT NOT NULL,
+      max_price REAL,
+      min_profit REAL NOT NULL DEFAULT 8,
+      include_misspellings INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_scan_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS deals (
+      id TEXT PRIMARY KEY,
+      watch_id TEXT REFERENCES watches(id) ON DELETE SET NULL,
+      source TEXT NOT NULL,                          -- ebay | demo
+      external_id TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      price REAL NOT NULL,
+      shipping REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'GBP',
+      url TEXT NOT NULL,
+      image TEXT,
+      est_resale REAL NOT NULL,
+      est_profit REAL NOT NULL,
+      score INTEGER NOT NULL,
+      reasons TEXT NOT NULL,                         -- JSON string[] of reason codes
+      listed_at TEXT,
+      found_at TEXT NOT NULL DEFAULT (datetime('now')),
+      status TEXT NOT NULL DEFAULT 'new'             -- new | saved | dismissed | bought
+    );
+    CREATE INDEX IF NOT EXISTS deals_status ON deals(status, score DESC);
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,                            -- deal | delist | stale | system
+      title TEXT NOT NULL,
+      body TEXT,
+      href TEXT,
+      dedupe_key TEXT UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      read_at TEXT
+    );
   `);
   return db;
 }
