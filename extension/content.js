@@ -1,9 +1,10 @@
 // Vintify content script for Vinted and Depop.
 //
 // Rules it follows (so your accounts stay safe):
-//  - Does nothing until you click the Vintify button.
-//  - Only reads or fills the page you already have open. No hidden tabs, no background browsing,
-//    no extra requests to Vinted or Depop.
+//  - Does nothing until you click the Vintify button, except auto-search if you switch it on.
+//  - Auto-search (off by default): the extension opens one of your saved searches in a background
+//    tab, this script scrolls it slowly like a person, reads the listings on screen and the tab closes.
+//  - Never makes extra requests to Vinted or Depop beyond the page itself.
 //  - Never presses "Upload" / "Post" for you: you check the form and post it yourself.
 
 (() => {
@@ -493,4 +494,24 @@
       <div class="muted" style="font-size:11px;margin-top:8px">An AI opinion from photos, not a guarantee.</div>${back()}`);
     wireBack();
   }
+  // ======================================================================
+  // 5. Auto-search: read a saved-search page the extension opened in the background
+  // ======================================================================
+  const pause = (min, max) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
+  async function autoRead() {
+    // Scroll down a few screens at a relaxed pace so the newest listings load, like someone skimming.
+    const steps = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < steps; i++) {
+      window.scrollBy({ top: Math.round(window.innerHeight * (0.6 + Math.random() * 0.5)), behavior: "smooth" });
+      await pause(2500, 5000);
+    }
+    const listings = itemAnchors().map(([href, a]) => readCard(href, a).listing).filter((l) => l.price > 0 && l.title).slice(0, 60);
+    window.scrollTo({ top: 0 });
+    return { ok: true, platform: PLATFORM, listings };
+  }
+  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    if (msg?.type !== "autoread") return false;
+    autoRead().then(reply, (e) => reply({ ok: false, error: String(e) }));
+    return true;
+  });
 })();

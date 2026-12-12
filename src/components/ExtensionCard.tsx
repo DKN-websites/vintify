@@ -35,7 +35,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
           <div>
             <h2 className="font-semibold text-ink">Browser extension (Vinted and Depop)</h2>
             <p className="mt-1 text-sm text-zinc-500">
-              Fill Vinted and Depop sell forms from your items, check any listing with the Fakeometer, score deals on the search page you&apos;re looking at, and sync sales from your sold page. It only acts when you click, on pages you opened, so you stay in control of every post.
+              Fill Vinted and Depop sell forms from your items, check any listing with the Fakeometer, score deals on the search page you&apos;re looking at, sync sales from your sold page, and, if you switch it on, auto-search your saved deal searches every 30 minutes. It never posts for you.
             </p>
           </div>
         </div>

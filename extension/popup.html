@@ -16,6 +16,15 @@
   .ok { color: #047857; } .bad { color: #b91c1c; }
   .help { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f4f4f5; font-size: 12px; color: #71717a; }
   .help b { color: #3f3f46; }
+  .auto { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f4f4f5; }
+  .auto h2 { margin: 0 0 2px; font-size: 14px; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-size: 14px; color: #18181b; cursor: pointer; }
+  .switch input { width: auto; }
+  .sites { display: flex; gap: 14px; margin-top: 6px; }
+  .sites label { display: flex; align-items: center; gap: 5px; margin: 0; font-weight: 500; color: #3f3f46; }
+  .sites input { width: auto; }
+  #autoInfo { margin-top: 6px; font-size: 12px; color: #52525b; }
+  button.ghost { background: #fff; color: #065f46; border: 1px solid #a7f3d0; }
 </style>
 </head>
 <body>
@@ -27,11 +36,19 @@
     <input id="key" placeholder="vfy_..." autocomplete="off" type="password" />
     <button id="save">Save and test</button>
     <div id="status"></div>
+    <div class="auto">
+      <label class="switch"><span><b>Auto-search</b><br /><span style="font-size:12px;color:#71717a">Checks your saved deal searches every 30 min</span></span><input type="checkbox" id="autoOn" /></label>
+      <div class="sites"><label><input type="checkbox" id="autoVinted" /> Vinted</label><label><input type="checkbox" id="autoDepop" /> Depop</label></div>
+      <div id="autoInfo"></div>
+      <button id="runNow" class="ghost">Search now</button>
+      <div style="margin-top:8px;font-size:11px;color:#71717a">Opens one search at a time in a background tab for about 30 seconds, then closes it. Keep Chrome open. Vinted and Depop don't allow automated browsing, so use it at your own risk.</div>
+    </div>
     <div class="help">
       Open Vinted or Depop and click the green <b>Vintify</b> button at the bottom right:<br />
       <b>Sell page</b>: fill the form from one of your items.<br />
       <b>Search results</b>: score the deals on screen.<br />
-      <b>Your sold items</b>: sync sales and get delist alerts.
+      <b>Your sold items</b>: sync sales and get delist alerts.<br />
+      Add deal searches on Vintify's <b>Deals</b> page for auto-search to check.
     </div>
   </main>
   <script src="popup.js"></script>
