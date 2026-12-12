@@ -87,6 +87,24 @@ function open() {
     );
   `);
   migrate(db);
+  // Fakeometer reports. Photos are small copies saved by Vintify (never links to the marketplace's own images).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS checks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      source TEXT NOT NULL,
+      url TEXT,
+      title TEXT,
+      description TEXT,
+      details TEXT,
+      price REAL,
+      postage REAL,
+      photos TEXT NOT NULL DEFAULT '[]',
+      result TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS checks_user ON checks(user_id, created_at DESC);
+  `);
   return db;
 }
 

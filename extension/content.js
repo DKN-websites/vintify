@@ -428,6 +428,17 @@
     return m ? +m[1].replace(",", ".") : null;
   }
 
+  // The listing's own text, as shown on this page: title, the item details block and the seller's description.
+  const clean = (t, max) => (t || "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+/g, " ").trim().slice(0, max);
+  function listingText() {
+    const title = document.querySelector('meta[property="og:title"]')?.content || document.querySelector("h1")?.textContent;
+    const descEl = document.querySelector('[itemprop="description"], [data-testid*="description" i]');
+    const description = descEl?.innerText || document.querySelector('meta[property="og:description"], meta[name="description"]')?.content;
+    const detailEls = document.querySelectorAll('[data-testid*="item-attributes" i], [data-testid*="item-details" i], [data-testid*="product-attributes" i], dl');
+    const details = [...new Set([...detailEls].map((e) => e.innerText.trim()).filter((t) => t && t.length < 1500))].join("\n");
+    return { title: clean(title, 300), description: clean(description, 5000), details: clean(details, 2000) };
+  }
+
   async function checkListing() {
     const photos = listingPhotos();
     const price = listingPrice();
@@ -443,13 +454,14 @@
     body.querySelector("[data-go]").onclick = async () => {
       const p = parseFloat(body.querySelector("#vp").value), sh = parseFloat(body.querySelector("#vs").value);
       set(`<div class="muted">Checking the photos… this takes about 20 seconds.</div>`);
-      const r = await send({ type: "check", photos, body: { price: isNaN(p) ? null : p, postage: isNaN(sh) ? 0 : sh, platform: PLATFORM, url: location.href } });
+      const text = listingText();
+      const r = await send({ type: "check", photos, body: { price: isNaN(p) ? null : p, postage: isNaN(sh) ? 0 : sh, platform: PLATFORM, url: location.href.split("?")[0], ...Object.fromEntries(Object.entries(text).filter(([, v]) => v)) } });
       if (!r.ok) return set(error(r.data?.error || r.error || "Check failed.") + back()), wireBack();
       showCheck(r.data);
     };
   }
 
-  function showCheck({ check, worth }) {
+  function showCheck({ check, worth, reportUrl }) {
     const a = check.authenticity;
     const risk = a.applies ? a.fake_risk : null;
     const col = risk == null ? "#71717a" : a.verdict === "likely_fake" ? "#dc2626" : a.verdict === "looks_genuine" ? "#059669" : "#d97706";
@@ -476,6 +488,8 @@
       <div class="row"><span class="k">Max to pay</span><span class="v">${worth.max_buy > 0 ? money(worth.max_buy) : "–"}</span></div>
       ${a.applies && a.red_flags.length ? `<div style="margin-top:8px;font-size:12px;font-weight:700">Red flags</div>${li(a.red_flags, "#dc2626")}` : ""}
       ${a.applies && a.ask_seller_for.length ? `<div style="margin-top:8px;font-size:12px;font-weight:700">Ask the seller for</div>${li(a.ask_seller_for, "#2563eb")}` : ""}
+      ${check.look_for?.length ? `<div style="margin-top:8px;font-size:12px;font-weight:700">What to look for</div>${li(check.look_for, "#d97706")}` : ""}
+      ${reportUrl ? `<a class="btn primary" href="${esc(reportUrl)}" target="_blank" rel="noopener" style="text-decoration:none">Open full report on Vintify ↗</a>` : ""}
       <div class="muted" style="font-size:11px;margin-top:8px">An AI opinion from photos, not a guarantee.</div>${back()}`);
     wireBack();
   }

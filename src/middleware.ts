@@ -10,7 +10,7 @@ import { COOKIE, sessionConfigured, verifySession } from "@/lib/session";
 const PUBLIC = [
   /^\/$/, /^\/login$/, /^\/signup$/, /^\/terms$/, /^\/privacy$/,
   /^\/api\/auth\//, /^\/api\/files\//, /^\/api\/health$/, /^\/api\/jobs$/,
-  /^\/api\/ebay\/account-deletion$/, /^\/api\/ext\//, /^\/api\/stripe\/webhook$/,
+  /^\/api\/ebay\/account-deletion$/, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/api\/ext\//, /^\/api\/stripe\/webhook$/,
 ];
 
 export async function middleware(req: NextRequest) {

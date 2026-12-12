@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
-import { runCheck, type Source } from "@/lib/check";
+import { runCheck, saveCheck, type Source } from "@/lib/check";
 import { countItemUse, itemsUsedThisMonth } from "@/lib/users";
 import { LinkError, fetchEbayListing, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
 
@@ -40,8 +40,9 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   }
   if (!images.length) return NextResponse.json({ error: "Paste a listing link or add at least one photo or screenshot." }, { status: 400 });
 
-  const input = { price, postage: postage ?? 0, source: (SOURCES.has(source) ? source : "other") as Source };
+  const input = { price, postage: postage ?? 0, source: (SOURCES.has(source) ? source : "other") as Source, listing: listing ? { title: listing.title } : undefined };
   const result = await runCheck(images, input);
   countItemUse();
-  return NextResponse.json({ ...result, listing });
+  const id = await saveCheck(images, { ...input, url: listing?.url ?? (link || null) }, result);
+  return NextResponse.json({ ...result, listing, id });
 });

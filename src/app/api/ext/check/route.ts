@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 import { withExt, parseBody, platformSchema } from "../_shared";
-import { runCheck } from "@/lib/check";
+import { runCheck, saveCheck } from "@/lib/check";
 import { activePlan, countItemUse, itemsUsedThisMonth } from "@/lib/users";
 
 export const runtime = "nodejs";
@@ -12,6 +12,10 @@ const schema = z.object({
   postage: z.number().nonnegative().max(1000).default(0),
   platform: platformSchema,
   url: z.string().url().max(1000).optional(),
+  // What the listing page shows, read by the extension from the page you're viewing.
+  title: z.string().max(300).optional(),
+  description: z.string().max(5000).optional(),
+  details: z.string().max(2000).optional(),
 });
 
 /** Fakeometer + Worth it for the Vinted/Depop listing open in the browser. Same allowance as the web check. */
@@ -22,7 +26,9 @@ export const POST = withExt(async (req, _ctx, user) => {
   const [body, bad] = await parseBody(req, schema);
   if (bad) return bad;
   const images = body.images.map((b) => Buffer.from(b, "base64")).filter((b) => b.length > 0);
-  const result = await runCheck(images, { price: body.price, postage: body.postage, source: body.platform });
+  const input = { price: body.price, postage: body.postage, source: body.platform, listing: { title: body.title, description: body.description, details: body.details } };
+  const result = await runCheck(images, input);
   countItemUse();
-  return Response.json(result);
+  const id = await saveCheck(images, { ...input, url: body.url }, result);
+  return Response.json({ ...result, id });
 });

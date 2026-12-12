@@ -1,4 +1,10 @@
-import { checkPhotos, type CheckResult } from "./ai";
+import fs from "fs";
+import path from "path";
+import sharp from "sharp";
+import { nanoid } from "nanoid";
+import { checkPhotos, type CheckResult, type ListingText } from "./ai";
+import { db, UPLOAD_DIR } from "./db";
+import { uid } from "./context";
 import { RESALE_POSTAGE } from "./deals";
 import { ebayEnabled, estimateResale } from "./pricing";
 
@@ -21,8 +27,8 @@ export interface WorthIt {
   max_buy: number;              // highest asking price that still leaves £8 profit
 }
 
-export async function runCheck(images: Buffer[], input: { price: number | null; postage: number; source: Source }): Promise<{ check: CheckResult; worth: WorthIt }> {
-  const check = await checkPhotos(images);
+export async function runCheck(images: Buffer[], input: { price: number | null; postage: number; source: Source; listing?: ListingText }): Promise<{ check: CheckResult; worth: WorthIt }> {
+  const check = await checkPhotos(images, { ...input.listing, price: input.price });
 
   // Prefer real eBay sold-style comparables when eBay is connected; otherwise use the AI's estimate.
   let resale = check.resale.typical, resale_source: WorthIt["resale_source"] = "ai", comparables = 0;
@@ -51,4 +57,44 @@ export async function runCheck(images: Buffer[], input: { price: number | null; 
     worth = { verdict, reason, resale, resale_source, comparables, cost: +cost.toFixed(2), profit: +profit.toFixed(2), max_buy: +max_buy.toFixed(2) };
   }
   return { check, worth };
+}
+
+// ---------------- saved reports ----------------
+export interface SavedCheck {
+  id: string; created_at: string; source: Source; url: string | null; title: string | null; description: string | null; details: string | null;
+  price: number | null; postage: number | null; photos: string[]; check: CheckResult; worth: WorthIt;
+}
+type CheckRow = Omit<SavedCheck, "photos" | "check" | "worth"> & { photos: string; result: string };
+const hydrate = (r: CheckRow): SavedCheck => ({ ...r, photos: JSON.parse(r.photos), ...JSON.parse(r.result) });
+
+/** Saves a report with small copies of the photos (max 6, 900px) so it can be opened again later. */
+export async function saveCheck(images: Buffer[], input: { source: Source; url?: string | null; price: number | null; postage: number; listing?: ListingText }, result: { check: CheckResult; worth: WorthIt }): Promise<string> {
+  const id = nanoid(10);
+  const photos: string[] = [];
+  for (const [i, img] of images.slice(0, 6).entries()) {
+    const name = `chk_${id}_${i}_${nanoid(6)}.jpg`;
+    try {
+      await sharp(img).rotate().resize(900, 900, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toFile(path.join(UPLOAD_DIR, name));
+      photos.push(name);
+    } catch { /* skip unreadable images */ }
+  }
+  db.prepare(`INSERT INTO checks (id, user_id, source, url, title, description, details, price, postage, photos, result) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+    id, uid(), input.source, input.url ?? null, input.listing?.title?.slice(0, 300) ?? null, input.listing?.description?.slice(0, 5000) ?? null,
+    input.listing?.details?.slice(0, 2000) ?? null, input.price, input.postage, JSON.stringify(photos), JSON.stringify(result),
+  );
+  return id;
+}
+export function getCheck(id: string): SavedCheck | null {
+  const r = db.prepare("SELECT * FROM checks WHERE id = ? AND user_id = ?").get(id, uid()) as CheckRow | undefined;
+  return r ? hydrate(r) : null;
+}
+export function listChecks(limit = 12): SavedCheck[] {
+  return (db.prepare("SELECT * FROM checks WHERE user_id = ? ORDER BY created_at DESC LIMIT ?").all(uid(), limit) as CheckRow[]).map(hydrate);
+}
+export function deleteCheck(id: string) {
+  const c = getCheck(id);
+  if (!c) return false;
+  for (const p of c.photos) fs.rmSync(path.join(UPLOAD_DIR, p), { force: true });
+  db.prepare("DELETE FROM checks WHERE id = ? AND user_id = ?").run(id, uid());
+  return true;
 }

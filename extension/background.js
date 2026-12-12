@@ -51,7 +51,9 @@ async function check({ photos, body }) {
     images.push(btoa(bin));
   }
   if (!images.length) return { ok: false, data: { error: "Couldn't download the listing photos. Reload the page and try again." } };
-  return api({ path: "/api/ext/check", method: "POST", body: { ...body, images } });
+  const r = await api({ path: "/api/ext/check", method: "POST", body: { ...body, images } });
+  if (r.ok && r.data?.id) r.data.reportUrl = `${(await config()).base}/check/${r.data.id}`;
+  return r;
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
