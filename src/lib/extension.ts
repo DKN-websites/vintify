@@ -6,7 +6,7 @@ import { getUser, type User } from "./users";
 import { getItem, listItems, setPlatformStatus, type Item } from "./items";
 import { autoEndEbay } from "./ebay-sync";
 import { ebayEnabled, estimateResale } from "./pricing";
-import { insertDeal, score, type DealReason } from "./deals";
+import { insertDeal, listWatches, score, type DealReason } from "./deals";
 import { notify } from "./notify";
 import { absUrl } from "./url";
 import type { Condition, Platform } from "./types";
@@ -14,9 +14,11 @@ import type { Condition, Platform } from "./types";
 /**
  * Backend for the Vintify browser extension.
  *
- * Everything here is triggered by the seller clicking a button in their own browser, on a page
- * they opened themselves. The extension never opens hidden tabs, never posts for them, and never
- * crawls Vinted or Depop: it only reads the page that is already on screen.
+ * Most of this is triggered by the seller clicking a button in their own browser, on a page they
+ * opened themselves. The one exception is auto-search, which the seller switches on in the
+ * extension: every 30 minutes or so it opens their saved deal searches one at a time in a
+ * background tab of their own browser, reads the results like a person would, and closes it.
+ * Nothing is ever fetched from Vinted or Depop by this server, and nothing is posted for them.
  */
 
 export type ExtPlatform = "vinted" | "depop";
@@ -154,6 +156,49 @@ export async function saveDeal(platform: ExtPlatform, l: SeenListing) {
   });
   db.prepare("UPDATE deals SET status = 'saved' WHERE external_id = ? AND user_id = ?").run(externalId, uid());
   return { saved: true, external_id: externalId, profit: s.profit, score: s.score };
+}
+
+// ---------------- auto-search: saved searches the extension checks in the background ----------------
+const searchUrl: Record<ExtPlatform, (q: string, max?: number | null) => string> = {
+  vinted: (q, max) => `https://www.vinted.co.uk/catalog?search_text=${encodeURIComponent(q)}&order=newest_first${max ? `&price_to=${max}&currency=GBP` : ""}`,
+  depop: (q, max) => `https://www.depop.com/search/?q=${encodeURIComponent(q)}&sort=newlyListed${max ? `&priceMax=${max}` : ""}`,
+};
+
+/** The seller's saved deal searches, with the Vinted and Depop pages the extension should open. */
+export function watchesForAutoSearch() {
+  return listWatches().map((w) => ({
+    id: w.id, name: w.name, query: w.query, max_price: w.max_price, min_profit: w.min_profit,
+    urls: { vinted: searchUrl.vinted(w.query, w.max_price), depop: searchUrl.depop(w.query, w.max_price) },
+  }));
+}
+
+/**
+ * Scores the listings the extension read from one saved search, saves the ones that clear the
+ * search's minimum profit to Deals, and notifies about the best new ones.
+ */
+export async function autoSearchResults(platform: ExtPlatform, watchId: string, listings: SeenListing[]) {
+  const w = listWatches().find((x) => x.id === watchId);
+  if (!w) return { saved: 0, deals: [] as { title: string; price: number; profit: number; score: number; url: string }[] };
+  const inRange = listings.filter((l) => l.price > 0 && (!w.max_price || l.price <= w.max_price));
+  const { results } = await scoreListings(platform, inRange);
+  const byId = new Map(inRange.map((l) => [l.id, l]));
+  const fresh = [];
+  for (const r of results) {
+    const l = byId.get(r.id);
+    if (!l || !r.est_resale || r.score < 40 || r.profit < w.min_profit) continue;
+    const externalId = `${platform}:${l.id}`;
+    const added = insertDeal({
+      watch_id: w.id, source: platform, external_id: externalId, title: l.title, price: l.price, shipping: 0, currency: "GBP",
+      url: l.url, image: l.image ?? null, est_resale: r.est_resale, est_profit: r.profit, score: r.score, reasons: r.reasons, listed_at: null,
+    });
+    if (added) fresh.push({ externalId, title: l.title, price: l.price, profit: r.profit, score: r.score, est: r.est_resale, url: l.url });
+  }
+  fresh.sort((a, b) => b.score - a.score);
+  const site = platform === "vinted" ? "Vinted" : "Depop";
+  for (const d of fresh.filter((x) => x.score >= 60).slice(0, 3))
+    notify("deal", `£${d.profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${d.price.toFixed(2)} on ${site}, resells for about £${d.est.toFixed(0)}. Found by auto-search for “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.externalId)}`, `deal:${d.externalId}`);
+  db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ? AND user_id = ?").run(w.id, uid());
+  return { saved: fresh.length, deals: fresh.map(({ title, price, profit, score, url }) => ({ title, price, profit, score, url })) };
 }
 
 // ---------------- sold detection on the seller's own sales page ----------------

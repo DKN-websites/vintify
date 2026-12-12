@@ -10,8 +10,8 @@ import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pri
  *
  * Runs server-side on a schedule against eBay's official Browse API, so it needs no browser,
  * can't be blocked by page changes, and stays inside eBay's terms. Vinted and Depop forbid
- * scraping and automated browsing, so they're covered with saved-search links that open in
- * the user's own browser (and the platforms' own saved-search alerts), never by a bot.
+ * scraping and automated browsing, so the server never touches them: they're covered with
+ * saved-search links, and the extension's opt-in auto-search, which runs in the user's own browser.
  */
 
 export type DealReason = "underpriced" | "misspelt" | "poor_listing" | "new";

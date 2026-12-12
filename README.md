@@ -60,7 +60,7 @@ src/app/api/...       REST routes used by the UI
 - **Scheduler**: starts with the server (`src/instrumentation.ts`). On serverless hosting, call `POST /api/jobs` from a cron instead and set `CRON_SECRET`.
 
 ### Why not a browser bot that searches and pastes?
-Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, each search has "check by hand" links, and Vinted's own saved-search alerts cover the rest.
+Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, each search has "check by hand" links, and the extension's opt-in auto-search (below) can check them in the user's own browser at their own risk.
 
 ## Accounts and subscriptions
 
@@ -92,7 +92,9 @@ The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (heal
 
 ## Browser extension for Vinted and Depop
 
-Vinted and Depop have no public API and ban bots, so Vintify works with them through a Chrome extension (`extension/`) that acts only when you click, on the page you have open. It never opens hidden tabs, browses in the background or presses Post for you.
+Vinted and Depop have no public API and ban bots, so Vintify works with them through a Chrome extension (`extension/`) that acts when you click, on the page you have open, and never presses Post for you.
+
+**Auto-search (opt-in, off by default).** Switched on in the extension popup, it checks the user's saved deal searches every ~30 minutes (randomised ±15%). Each round opens up to 6 searches, one at a time, in a background tab of the user's own browser; the page loads and is scrolled slowly for about 30 seconds, the listings on screen are read and the tab is closed, with 15–45 s random pauses between searches. Listings are scored by `/api/ext/autoscan` with the usual deal scoring; ones that clear the search's minimum profit are saved to Deals, the best ones raise a Vintify notification, and the extension shows a Chrome notification. The server never contacts Vinted or Depop. This is still automated browsing, which both sites' terms prohibit, so it is the user's choice and risk.
 
 - **Fill from Vintify** (sell page): adds the photos and fills title, description and price. Brand, size, condition, colour and category use the sites' own pickers, so the panel shows each value with a Copy button.
 - **Score deals** (any search or shop page): reads the listings on screen, estimates resale from eBay comparables, shows profit and a score on each card, and saves good ones to Deals.

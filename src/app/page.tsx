@@ -26,7 +26,7 @@ const FAQ = [
   ["How much does it cost?", "Base is £5 a month for 40 items, and Pro is £14 a month for 150 items with faster, bigger deal searches. Both include every feature, and you can switch or cancel any time from your billing page."],
   ["Does Vintify post to Vinted and Depop for me?", "eBay listings go live in one click through eBay's official API. Vinted and Depop have no public API and ban bots, so the Vintify browser extension fills their sell forms for you and you press Post yourself. That keeps your accounts safe."],
   ["Where do prices come from?", "Live comparable listings from eBay's official API, with outliers removed and a discount applied because asking prices run above sale prices. One-click searches let you check Vinted and Depop yourself."],
-  ["Is the deal finder a scraper?", "No. It uses eBay's official search API on a schedule, so nothing breaks when a website changes and nothing breaks the rules. For Vinted and Depop it gives you ready-made searches to open yourself."],
+  ["Is the deal finder a scraper?", "No. It uses eBay's official search API on a schedule, so nothing breaks when a website changes and nothing breaks the rules. For Vinted and Depop it gives you ready-made searches, and the optional auto-search in the browser extension checks them for you in your own browser."],
   ["Will enhanced photos misrepresent my items?", "No. Colour corrections are capped and nothing on the garment is edited, so stains, pilling and fading stay visible. Buyers get what they see."],
 ];
 
@@ -134,7 +134,7 @@ export default async function Landing() {
           <ShieldCheck className="h-12 w-12 shrink-0 text-brand-600" />
           <div>
             <h2 className="text-2xl font-semibold text-ink">Built to keep your seller accounts safe</h2>
-            <p className="mt-2 max-w-3xl text-zinc-600">Vintify only automates what platforms allow. It uses eBay&apos;s official APIs, and never runs bots or scrapers on Vinted or Depop, where they break the rules and get accounts banned. You stay in control of every post.</p>
+            <p className="mt-2 max-w-3xl text-zinc-600">Vintify only automates what platforms allow. It uses eBay&apos;s official APIs, and never scrapes Vinted or Depop from its servers. The browser extension never posts for you, and its optional auto-search runs slowly in your own browser, only if you switch it on. You stay in control of every post.</p>
           </div>
         </div>
       </section>

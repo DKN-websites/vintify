@@ -116,7 +116,7 @@ export default function DealsView({ initialWatches, initialDeals, live, initialQ
           <div className="rounded-2xl border border-zinc-200 bg-surface p-5 text-sm text-zinc-600">
             <div className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand-600" /> How scanning works</div>
             <p className="mt-2">Searches run on Vintify&apos;s server every 30 minutes (Pro) or 3 hours (Base) through eBay&apos;s official API, so no browser tabs open and nothing breaks when a site changes.</p>
-            <p className="mt-2">Vinted and Depop ban bots and scrapers and can close your account for it, so Vintify never scrapes them. Use the “check by hand” links, and turn on Vinted&apos;s own saved-search alerts for the same searches.</p>
+            <p className="mt-2">Vintify&apos;s server never scrapes Vinted or Depop. Use the “check by hand” links, or switch on <a href="/extension" className="font-medium text-brand-700 hover:underline">auto-search in the Chrome extension</a>: it checks these searches on Vinted and Depop in a background tab of your own browser every 30 minutes and saves the good deals here. Those sites don&apos;t allow automated browsing, so use it at your own risk.</p>
             {!live && <p className="mt-2 flex gap-1.5 text-amber-700"><Info className="mt-0.5 h-4 w-4 shrink-0" /> Live eBay scanning isn&apos;t switched on yet, so no real deals will appear. Searches you add are saved and start running once eBay is connected. Meanwhile, use the search bar to look on Vinted, eBay and Depop yourself.</p>}
           </div>
         </aside>
