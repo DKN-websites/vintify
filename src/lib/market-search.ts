@@ -1,5 +1,5 @@
 import { demoAllowed } from "./mode";
-import { ebayEnabled, ebaySearch, estimateResale } from "./pricing";
+import { EbayApiError, ebayEnabled, ebaySearch, estimateResale } from "./pricing";
 import { score, type DealReason } from "./deals";
 import { buyerFee } from "./check";
 
@@ -79,44 +79,63 @@ async function searchEbay(q: string, max?: number | null): Promise<Raw[]> {
 }
 
 // ---------------- Vinted (best effort) ----------------
-let vintedCookie: { v: string; at: number } | null = null;
+// Since September 2026 Vinted's catalogue lives at api.<domain>/svc-catalogue/items (the old
+// www /api/v2/catalog/items returns 404). It needs the anonymous access_token_web cookie that
+// the www host hands out to any visitor, sent as a bearer token.
+const VINTED_WWW = "https://www.vinted.co.uk";
+const VINTED_API = "https://api.vinted.co.uk/svc-catalogue/items";
+let vintedSess: { cookie: string; token: string; anon: string | null; at: number } | null = null;
 async function vintedSession(force = false) {
-  if (!force && vintedCookie && Date.now() - vintedCookie.at < 20 * 60_000) return vintedCookie.v;
-  const r = await get("https://www.vinted.co.uk/", { Accept: "text/html" });
+  if (!force && vintedSess && Date.now() - vintedSess.at < 20 * 60_000) return vintedSess;
+  const r = await get(`${VINTED_WWW}/`, { Accept: "text/html" });
   const cookies = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).filter(Boolean);
-  if (!cookies.some((c) => c.startsWith("access_token_web="))) throw new Blocked(blockedMsg("Vinted", r.ok ? 403 : r.status));
-  vintedCookie = { v: cookies.join("; "), at: Date.now() };
-  return vintedCookie.v;
+  const token = cookies.find((c) => c.startsWith("access_token_web="))?.slice("access_token_web=".length);
+  if (!token) throw new Blocked(blockedMsg("Vinted", r.ok ? 403 : r.status));
+  const anon = r.headers.get("x-anon-id") ?? cookies.find((c) => c.startsWith("anon_id="))?.slice(8) ?? null;
+  vintedSess = { cookie: cookies.join("; "), token, anon, at: Date.now() };
+  return vintedSess;
 }
 
+type Money = { amount?: string; currency_code?: string };
 interface VintedItem {
   id: number; title?: string; url?: string; brand_title?: string; size_title?: string;
-  price?: string | { amount?: string; currency_code?: string }; currency?: string;
+  price?: string | Money; currency?: string; service_fee?: Money | string; total_item_price?: Money;
+  item_box?: { first_line?: string; second_line?: string };
   photo?: { url?: string; full_size_url?: string; high_resolution?: { timestamp?: number } } | null;
 }
 export function parseVinted(j: { items?: VintedItem[] }): Raw[] {
   return (j.items ?? []).map((it) => {
     const price = typeof it.price === "object" ? num(it.price?.amount) : num(it.price);
     const currency = (typeof it.price === "object" ? it.price?.currency_code : it.currency) ?? "GBP";
-    const url = httpsUrl(it.url) ?? `https://www.vinted.co.uk/items/${it.id}`;
+    const rel = str(it.url);
+    const url = rel ? (rel.startsWith("/") ? `${VINTED_WWW}${rel}` : httpsUrl(rel) ?? `${VINTED_WWW}/items/${it.id}`) : `${VINTED_WWW}/items/${it.id}`;
+    const fee = typeof it.service_fee === "object" ? num(it.service_fee?.amount) : num(it.service_fee);
     const title = str(it.title) ?? "Vinted listing";
+    const second = str(it.item_box?.second_line)?.split("·")[0]?.trim() ?? null;
+    const ts = it.photo?.high_resolution?.timestamp;
     return {
-      site: "vinted" as const, id: `vinted:${it.id}`, title, price, shipping: 0, buyer_fee: +buyerFee(price, "vinted").toFixed(2), currency,
-      url, image: httpsUrl(it.photo?.url) ?? httpsUrl(it.photo?.full_size_url), brand: str(it.brand_title), size: str(it.size_title),
-      listed_at: it.photo?.high_resolution?.timestamp ? new Date(it.photo.high_resolution.timestamp * 1000).toISOString() : null,
+      site: "vinted" as const, id: `vinted:${it.id}`, title, price, shipping: 0, buyer_fee: +(fee || buyerFee(price, "vinted")).toFixed(2), currency,
+      url, image: httpsUrl(it.photo?.url) ?? httpsUrl(it.photo?.full_size_url),
+      brand: str(it.brand_title) ?? str(it.item_box?.first_line), size: str(it.size_title) ?? second,
+      listed_at: ts ? new Date(ts * 1000).toISOString() : null,
     };
   }).filter((r) => r.price > 0);
 }
 
 async function searchVinted(q: string, max?: number | null): Promise<Raw[]> {
-  const u = new URL("https://www.vinted.co.uk/api/v2/catalog/items");
+  const u = new URL(VINTED_API);
   u.searchParams.set("search_text", q);
   u.searchParams.set("order", "newest_first");
   u.searchParams.set("per_page", "40");
+  u.searchParams.set("page", "1");
   if (max) { u.searchParams.set("price_to", String(max)); u.searchParams.set("currency", "GBP"); }
   for (const retry of [false, true]) {
-    const r = await get(u.href, { Accept: "application/json", Cookie: await vintedSession(retry) });
-    if (r.status === 401 && !retry) continue; // session expired: fetch a fresh one once
+    const s = await vintedSession(retry);
+    const r = await get(u.href, {
+      Accept: "application/json", Cookie: s.cookie, Authorization: `Bearer ${s.token}`,
+      Origin: VINTED_WWW, Referer: `${VINTED_WWW}/`, ...(s.anon ? { "X-Anon-Id": s.anon } : {}),
+    });
+    if ((r.status === 401 || r.status === 403) && !retry) continue; // token expired: get a fresh one once
     if (!r.ok) throw new Blocked(blockedMsg("Vinted", r.status));
     const j = await r.json().catch(() => { throw new Blocked("Vinted sent back a page we couldn't read. Open it on Vinted instead."); });
     return parseVinted(j);
@@ -125,45 +144,49 @@ async function searchVinted(q: string, max?: number | null): Promise<Raw[]> {
 }
 
 // ---------------- Depop (best effort) ----------------
-type DepopPrice = { priceAmount?: string; currencyName?: string; nationalShippingCost?: string; price_amount?: string; currency_name?: string; national_shipping_cost?: string; discounted_price_amount?: string; discountedPriceAmount?: string };
-interface DepopProduct {
-  id: number | string; slug?: string; description?: string; brand_name?: string; brandName?: string; date_created?: string; dateCreated?: string;
-  price?: DepopPrice; preview?: Record<string, string>; pictures?: { formats?: Record<string, { url?: string }> }[] | Record<string, string>[];
-  sizes?: string[]; size?: string;
-}
-const fromSlug = (slug: string) => slug.replace(/-[a-z0-9]{3,5}$/i, "").split("-").slice(1).join(" ").replace(/\b\w/g, (c) => c.toUpperCase());
-function depopImage(p: DepopProduct) {
-  const pv = p.preview ?? {};
-  const pic = p.pictures?.[0] as ({ formats?: Record<string, { url?: string }> } & Record<string, unknown>) | undefined;
-  return httpsUrl(pv["640"] ?? pv["480"] ?? Object.values(pv)[0]) ?? httpsUrl(pic?.formats?.P2?.url ?? pic?.formats?.P0?.url) ?? httpsUrl(pic?.["640"] ?? pic?.["480"]);
-}
-export function parseDepop(j: { products?: DepopProduct[] }): Raw[] {
-  return (j.products ?? []).map((p) => {
-    const pr = p.price ?? {};
-    const full = num(pr.discountedPriceAmount ?? pr.discounted_price_amount) || num(pr.priceAmount ?? pr.price_amount);
-    const slug = str(p.slug) ?? String(p.id);
-    const desc = str(p.description)?.split("\n")[0].slice(0, 90);
-    return {
-      site: "depop" as const, id: `depop:${p.id}`, title: desc || fromSlug(slug) || "Depop listing",
-      price: full, shipping: num(pr.nationalShippingCost ?? pr.national_shipping_cost), buyer_fee: 0, currency: pr.currencyName ?? pr.currency_name ?? "GBP",
-      url: `https://www.depop.com/products/${encodeURIComponent(slug)}/`, image: depopImage(p),
-      brand: str(p.brand_name ?? p.brandName), size: str(p.sizes?.[0] ?? p.size), listed_at: str(p.date_created ?? p.dateCreated),
-    };
-  }).filter((r) => r.price > 0);
+// Depop's old webapi search endpoint now answers 410 Gone, and its search page renders results on
+// the server, so we read the product cards from that page: link, photo, brand, size and price.
+const DEPOP_WWW = "https://www.depop.com";
+const decode = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<!--.*?-->/g, "");
+const fromSlug = (slug: string) => slug.replace(/-[a-z0-9]{4}$/i, "").split("-").slice(1).join(" ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+export function parseDepopHtml(html: string): Raw[] {
+  const out: Raw[] = [];
+  const seen = new Set<string>();
+  for (const part of html.split("<a ").slice(1)) {
+    const slug = part.match(/^[^>]*href="\/products\/([^/"?]+)\/?"/i)?.[1];
+    if (!slug || seen.has(slug)) continue;
+    const card = part.slice(0, part.indexOf("</a>") > 0 ? part.indexOf("</a>") : 6000);
+    const priceBlock = card.split("data-product-card-price")[1] ?? card;
+    const price = num(priceBlock.match(/£\s?([\d,]+(?:\.\d{1,2})?)/)?.[1]?.replace(/,/g, ""));
+    if (!price) continue;
+    seen.add(slug);
+    const img = card.match(/<img[^>]*\ssrc="(https:\/\/[^"]+)"/i)?.[1] ?? null;
+    const alt = decode(card.match(/<img[^>]*\salt="([^"]+)"/i)?.[1] ?? "");
+    const details = (card.split("data-product-card-details")[1] ?? "").split("data-product-card-price")[0];
+    const texts = [...details.matchAll(/<p[^>]*>([^<]+)<\/p>/g)].map((m) => decode(m[1]).trim()).filter(Boolean);
+    const [brand, size] = [texts[0] ?? null, texts[1] ?? null];
+    const fromUrl = fromSlug(slug);
+    out.push({
+      site: "depop", id: `depop:${slug}`, title: fromUrl.length >= 8 ? fromUrl : alt || fromUrl || "Depop listing",
+      price, shipping: 0, buyer_fee: 0, currency: "GBP", url: `${DEPOP_WWW}/products/${slug}/`,
+      image: httpsUrl(decode(img ?? "")), brand, size, listed_at: null,
+    });
+  }
+  return out;
 }
 
 async function searchDepop(q: string, max?: number | null): Promise<Raw[]> {
-  const u = new URL("https://webapi.depop.com/api/v3/search/products/");
-  u.searchParams.set("what", q);
-  u.searchParams.set("items_per_page", "40");
-  u.searchParams.set("country", "gb");
-  u.searchParams.set("currency", "GBP");
+  const u = new URL(`${DEPOP_WWW}/search/`);
+  u.searchParams.set("q", q);
   u.searchParams.set("sort", "newlyListed");
-  if (max) u.searchParams.set("price_max", String(max));
-  const r = await get(u.href, { Accept: "application/json", Origin: "https://www.depop.com", Referer: "https://www.depop.com/" });
+  if (max) u.searchParams.set("priceMax", String(max));
+  const r = await get(u.href, { Accept: "text/html,application/xhtml+xml" });
   if (!r.ok) throw new Blocked(blockedMsg("Depop", r.status));
-  const j = await r.json().catch(() => { throw new Blocked("Depop sent back a page we couldn't read. Open it on Depop instead."); });
-  return parseDepop(j);
+  const html = await r.text();
+  const rows = parseDepopHtml(html);
+  if (!rows.length && !/no results|couldn.t find/i.test(html)) throw new Blocked("Depop's page didn't list any items we could read. Open it on Depop instead.");
+  return rows;
 }
 
 // ---------------- all together ----------------
@@ -218,7 +241,7 @@ export async function searchMarkets(query: string, opts: { maxPrice?: number | n
       sources.push({ ...base, ok: true, count: rows.length });
     } else {
       const e = s.reason as Error;
-      const msg = e instanceof Blocked ? e.message : e?.name === "TimeoutError" ? `${SITE_NAME[site]} took too long to answer. Open it on ${SITE_NAME[site]} instead.` : `Couldn't search ${SITE_NAME[site]} right now. Open it on ${SITE_NAME[site]} instead.`;
+      const msg = e instanceof Blocked || e instanceof EbayApiError ? e.message : e?.name === "TimeoutError" ? `${SITE_NAME[site]} took too long to answer. Open it on ${SITE_NAME[site]} instead.` : `Couldn't search ${SITE_NAME[site]} right now. Open it on ${SITE_NAME[site]} instead.`;
       sources.push({ ...base, ok: false, count: 0, error: msg });
     }
   });
