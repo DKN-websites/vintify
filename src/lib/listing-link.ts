@@ -4,7 +4,9 @@ import { requireLive } from "./mode";
 /**
  * Turns a pasted listing link into photos + price for the Fakeometer.
  * eBay links are read through eBay's official Browse API. Vinted and Depop have no API and ban
- * server-side scraping, so those links are checked through the browser extension instead.
+ * server-side scraping, so a pasted Vinted or Depop link is checked through the browser extension.
+ * Results from the live search (market-search.ts) already carry their photo URL, so those are
+ * checked by fetching just that photo from the site's image host (fetchListingPhotos).
  */
 export type LinkKind = "ebay" | "vinted" | "depop" | "unknown";
 
@@ -68,3 +70,18 @@ export async function fetchEbayListing(id: string): Promise<LinkedListing> {
 
 /** A problem with the link itself; its message is safe to show to the user. */
 export class LinkError extends Error {}
+
+/** Photo hosts of the three marketplaces. Only these are fetched, over https, so this can't be pointed elsewhere. */
+const PHOTO_HOSTS = /(^|\.)(ebayimg\.com|vinted\.net|depop\.com)$/;
+
+/** Downloads listing photos that a live search returned, for the Fakeometer. Unreachable photos are skipped. */
+export async function fetchListingPhotos(urls: string[]): Promise<Buffer[]> {
+  const ok = urls.filter((x) => { try { const u = new URL(x); return u.protocol === "https:" && PHOTO_HOSTS.test(u.hostname); } catch { return false; } }).slice(0, 4);
+  const out = await Promise.all(ok.map(async (u) => {
+    const r = await fetch(u, { redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (!r?.ok || !(r.headers.get("content-type") ?? "").startsWith("image/")) return null;
+    const b = Buffer.from(await r.arrayBuffer());
+    return b.length < 15 * 1024 * 1024 ? b : null;
+  }));
+  return out.filter((b) => b !== null) as Buffer[];
+}

@@ -8,11 +8,12 @@ import { ebayEnabled } from "@/lib/pricing";
 import { ItemCard } from "@/components/ItemCard";
 import { DealCard } from "@/components/DealCard";
 import { SearchBar } from "@/components/SearchBar";
+import { LiveResults } from "@/components/LiveResults";
 import { PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Search" };
 
-/** Opens each site's own search in a new tab: the seller browses it themselves, so no scraping. */
+/** Each site's own search, for browsing it yourself (or when a site blocks the live search). */
 const SITES = [
   { name: "Vinted", color: "from-teal-400 to-cyan-500", url: (q: string) => `https://www.vinted.co.uk/catalog?search_text=${encodeURIComponent(q)}&order=newest_first`, note: "Newest first" },
   { name: "eBay", color: "from-sky-400 to-blue-500", url: (q: string) => `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(q)}&_sop=10`, note: "Newly listed" },
@@ -33,15 +34,17 @@ function SearchInner({ q }: { q: string }) {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Search" subtitle="Find your own items and deals, or search Vinted, eBay and Depop in one go." />
+      <PageHeader title="Search" subtitle="Search eBay, Vinted and Depop in one go, plus your own items and deals." />
       <Suspense><SearchBar big autoFocus={!q} className="max-w-2xl" /></Suspense>
 
       {!q ? (
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Search className="h-4 w-4" /> Type a brand, item or style, like “Ralph Lauren knit” or “Nike tech fleece”.</div>
       ) : (
         <>
+          <LiveResults key={q} q={q} />
+
           <section className="space-y-3">
-            <h2 className="text-lg font-semibold">Search the marketplaces</h2>
+            <h2 className="text-lg font-semibold">Open the sites yourself</h2>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {SITES.map((s) => (
                 <a key={s.name} href={s.url(q)} target="_blank" rel="noreferrer" className="card group flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lift">
@@ -52,7 +55,7 @@ function SearchInner({ q }: { q: string }) {
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
               <Radar className="h-5 w-5 shrink-0" />
-              <span className="min-w-0 flex-1">Want Vintify to keep checking eBay for cheap “{q}” and alert you?{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
+              <span className="min-w-0 flex-1">Want Vintify to keep checking eBay, Vinted and Depop for cheap “{q}” and alert you?{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
               <Link href={`/deals?q=${encodeURIComponent(q)}`} className="btn-primary btn-sm">Watch this search</Link>
             </div>
           </section>
