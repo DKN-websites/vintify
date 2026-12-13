@@ -97,6 +97,26 @@ Limits live in `src/lib/plans.ts`. Each item allows up to 6 AI runs, so one item
 
 Photos are served to eBay from `APP_URL/api/files/...`, so posting only works once the app is online on https.
 
+### Switching eBay selling on (one-off)
+
+eBay needs a "RuName", its name for the address it sends sellers back to after they sign in. The owner sees these steps on **Settings** until it's done:
+
+1. developer.ebay.com → Application Keys → **User Tokens** next to the Production keyset.
+2. **Get a Token from eBay via Your Application** → add a redirect URL → choose **OAuth**.
+3. Privacy policy URL `https://vintify.uk/privacy`; auth accepted and auth declined URL both `https://vintify.uk/api/ebay/callback`. Save.
+4. Copy the RuName into the Railway variable `EBAY_RUNAME`.
+
+Each Vintify user then connects their own eBay account from Settings. When someone closes their eBay account, eBay's account-deletion notice (`/api/ebay/account-deletion`) removes the eBay sign-in Vintify kept for them.
+
+## Listing helper for Vinted and Depop
+
+Vinted and Depop have no API for other apps to post, so Vintify never asks for those passwords and never posts for you. Under each listing on the item page:
+
+- **Save photos**: the enhanced photos, shared straight to the camera roll or the Vinted/Depop app on a phone (downloads on a computer). **Copy whole listing** copies title, description, price and form fields in one go, next to the per-field Copy buttons.
+- **Best time to post** (UK time, `src/lib/selling.ts`): Vinted Sun/Mon/Wed 7–10pm or 7–9am, Depop Sun/Mon/Tue 6–9pm or 8–10am, eBay Sun/Mon/Thu 7–9pm. Shows "now is a good time" or the next good time, and **Remind me** sends a Vintify notification then.
+- **Is it getting seen?** Once marked listed, type in the listing's views and likes (or, on a computer, open your own listing and press *Send views to Vintify* in the extension, which reads them off the page). Vintify says whether it's doing fine, seen but not liked, liked but not sold, or needs reposting, with tips for that site, a **repost reminder** at the next good time, and **I've reposted it**, which restarts the clock.
+- **Background reminders** (every scheduler tick): due post/repost reminders; a "how's it doing?" nudge 3 days after listing if no views were entered; a repost alert when the views entered are low (under about half of 5 views a day); and the existing 14-day stale alert.
+
 ## Deploy (Railway + vintify.uk)
 
 The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (health check on `/api/health`). Data lives in SQLite and on disk, so the service needs a **volume mounted at `/data`** and **one replica**. Required variables: `SESSION_SECRET`, `VINTIFY_ADMIN_EMAIL`, `APP_URL`, and the Stripe keys; then add the Claude and eBay keys from `.env.example`. Background jobs run inside the server; on serverless hosts call `POST /api/jobs` with `Authorization: Bearer $CRON_SECRET` instead.

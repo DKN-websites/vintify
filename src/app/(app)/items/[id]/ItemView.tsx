@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import { STATUS_BADGE } from "@/components/ui";
+import SellHelper from "./SellHelper";
 import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
 
 const CONDITIONS: Condition[] = ["new_with_tags", "new_without_tags", "very_good", "good", "satisfactory"];
@@ -329,6 +330,7 @@ function Listings({ item, onSave, onStatus, onItem, busy }: {
       </div>
 
       {l.platform === "ebay" && item.status !== "sold" && <EbayPublish item={item} dirty={dirty} onItem={onItem} />}
+      {item.status !== "sold" && <SellHelper item={item} listing={l} onItem={onItem} onRepost={(u) => onStatus(l.platform, "listed", u)} busy={busy} />}
 
       <div className="space-y-3 rounded-xl bg-zinc-50 p-4">
         <div className="flex flex-wrap items-center gap-2">

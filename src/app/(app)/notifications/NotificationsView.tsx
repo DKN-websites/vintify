@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, Bell, CheckCheck, Clock, Radar, Settings2 } from "lucide-react";
+import { AlertTriangle, Bell, BellRing, CheckCheck, Clock, Radar, Settings2 } from "lucide-react";
 import type { Notification } from "@/lib/notify";
 import { EmptyState, PageHeader } from "@/components/ui";
 
-const ICON = { deal: { i: Radar, c: "bg-brand-50 text-brand-700" }, delist: { i: AlertTriangle, c: "bg-red-50 text-red-700" }, stale: { i: Clock, c: "bg-amber-50 text-amber-700" }, system: { i: Settings2, c: "bg-zinc-100 text-zinc-600" } };
+const ICON = { deal: { i: Radar, c: "bg-brand-50 text-brand-700" }, delist: { i: AlertTriangle, c: "bg-red-50 text-red-700" }, stale: { i: Clock, c: "bg-amber-50 text-amber-700" }, reminder: { i: BellRing, c: "bg-sky-50 text-sky-700" }, system: { i: Settings2, c: "bg-zinc-100 text-zinc-600" } };
 
 function when(s: string) {
   const d = new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z");

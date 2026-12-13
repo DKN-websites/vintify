@@ -1,12 +1,14 @@
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
 
 /**
  * eBay Marketplace Account Deletion notifications (required to activate production API keys).
- * GET answers eBay's endpoint challenge; POST acknowledges notices. Vintify stores no data about
- * other eBay users (only the owner's own token), so there is nothing to delete.
+ * GET answers eBay's endpoint challenge. POST: when someone closes their eBay account, eBay tells us,
+ * and Vintify deletes the eBay sign-in it kept for them (token, username, eBay user id). Vintify keeps
+ * no other data about eBay users.
  *
  * eBay checks sha256(challenge_code + verification token + endpoint URL), where the endpoint is
  * exactly what was typed into eBay's form. Set EBAY_DELETION_ENDPOINT if that differs from
@@ -33,6 +35,16 @@ export async function GET(req: Request) {
   return NextResponse.json({ challengeResponse }, { headers: { "Cache-Control": "no-store" } });
 }
 
-export async function POST() {
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => null) as { notification?: { data?: { username?: string; userId?: string } } } | null;
+  const d = body?.notification?.data;
+  const ids = [d?.userId, d?.username].filter((x): x is string => typeof x === "string" && x.length > 0 && x.length < 200 && x !== "connected");
+  if (ids.length) {
+    const users = db.prepare(
+      `SELECT DISTINCT user_id FROM user_settings WHERE (key = 'ebay_user_id' AND value IN (${ids.map(() => "?").join(",")}))
+         OR (key = 'ebay_username' AND value IN (${ids.map(() => "?").join(",")}))`
+    ).all(...ids, ...ids) as { user_id: string }[];
+    for (const u of users) db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key LIKE 'ebay\\_%' ESCAPE '\\' AND key != 'ebay_postcode'").run(u.user_id);
+  }
   return new NextResponse(null, { status: 200 });
 }

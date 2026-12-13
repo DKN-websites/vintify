@@ -4,6 +4,9 @@ import { forEachActiveUser } from "./users";
 import { scanAll } from "./deals";
 import { notify } from "./notify";
 import { syncEbaySales } from "./ebay-sync";
+import { checkListingHealth, sendDueReminders } from "./listing-helper";
+import { PLATFORM_RULES } from "./platforms";
+import type { Platform } from "./types";
 
 export const STALE_DAYS = Number(process.env.VINTIFY_STALE_DAYS || 14);
 
@@ -11,12 +14,12 @@ export const STALE_DAYS = Number(process.env.VINTIFY_STALE_DAYS || 14);
 export function checkStaleListings() {
   const rows = db.prepare(
     `SELECT pl.item_id, pl.platform, pl.updated_at, i.attributes FROM platform_listings pl JOIN items i ON i.id = pl.item_id
-     WHERE i.user_id = ? AND pl.status = 'live' AND i.status != 'sold' AND pl.updated_at < datetime('now', ?)`
+     WHERE i.user_id = ? AND pl.status = 'live' AND i.status != 'sold' AND COALESCE(pl.listed_at, pl.updated_at) < datetime('now', ?)`
   ).all(uid(), `-${STALE_DAYS} days`) as { item_id: string; platform: string; updated_at: string; attributes: string | null }[];
   for (const r of rows) {
     const a = r.attributes ? JSON.parse(r.attributes) : null;
     const name = a ? `${a.brand} ${a.item_type}` : "An item";
-    notify("stale", `${name} has been live for ${STALE_DAYS}+ days on ${r.platform}`, "Refresh it to get back to the top of search: drop the price slightly, or delete and relist with the photos in a new order.", `/items/${r.item_id}`, `stale:${r.item_id}:${r.platform}:${r.updated_at}`);
+    notify("stale", `${name} has been live for ${STALE_DAYS}+ days on ${PLATFORM_RULES[r.platform as Platform]?.name ?? r.platform}`, "Repost it so it shows as new again: delete it and list it again with a different first photo, or drop the price slightly. The item page shows the best time to do it.", `/items/${r.item_id}`, `stale:${r.item_id}:${r.platform}:${r.updated_at}`);
   }
   return rows.length;
 }
@@ -34,7 +37,8 @@ export async function runJobs(scanMinutes = 30) {
     setSetting("last_deal_scan", String(Date.now()));
   }
   const stale = checkStaleListings();
-  return { sales, deals, stale };
+  const reminders = sendDueReminders() + checkListingHealth();
+  return { sales, deals, stale, reminders };
 }
 
 /** Background run for every subscriber (and the owner). */

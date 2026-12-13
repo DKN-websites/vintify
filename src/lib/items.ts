@@ -11,7 +11,10 @@ import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
 export interface Photo { id: string; position: number; original_file: string; enhanced_file: string | null }
-export interface PlatformListing { platform: Platform; status: "live" | "needs_delist" | "delisted" | "sold"; url: string | null; external_id: string | null; updated_at: string }
+export interface PlatformListing {
+  platform: Platform; status: "live" | "needs_delist" | "delisted" | "sold"; url: string | null; external_id: string | null; updated_at: string;
+  listed_at: string | null; views: number | null; likes: number | null; stats_at: string | null;
+}
 export interface Item {
   id: string;
   created_at: string;
@@ -35,7 +38,7 @@ function hydrate(r: Row): Item {
     pricing: parse(r.pricing),
     listings: parse(r.listings),
     photos: db.prepare("SELECT id, position, original_file, enhanced_file FROM photos WHERE item_id = ? ORDER BY position").all(r.id) as Photo[],
-    platform_listings: db.prepare("SELECT platform, status, url, external_id, updated_at FROM platform_listings WHERE item_id = ? ORDER BY platform").all(r.id) as PlatformListing[],
+    platform_listings: db.prepare("SELECT platform, status, url, external_id, updated_at, listed_at, views, likes, stats_at FROM platform_listings WHERE item_id = ? ORDER BY platform").all(r.id) as PlatformListing[],
   };
 }
 
@@ -130,6 +133,11 @@ export const setPlatformStatus = db.transaction(
        ON CONFLICT(item_id, platform) DO UPDATE SET status = excluded.status, url = COALESCE(excluded.url, platform_listings.url),
          external_id = COALESCE(excluded.external_id, platform_listings.external_id), updated_at = excluded.updated_at`
     ).run(id, platform, status, url ?? null, externalId ?? null);
+    // A new listing (or a repost) starts its clock again, and old views no longer apply.
+    if (action === "listed") {
+      db.prepare("UPDATE platform_listings SET listed_at = datetime('now'), views = NULL, likes = NULL, stats_at = NULL WHERE item_id = ? AND platform = ?").run(id, platform);
+      db.prepare("DELETE FROM post_reminders WHERE item_id = ? AND platform = ? AND sent_at IS NULL").run(id, platform);
+    }
 
     if (action === "sold") {
       db.prepare("UPDATE items SET status = 'sold', sold_platform = ? WHERE id = ?").run(platform, id);
