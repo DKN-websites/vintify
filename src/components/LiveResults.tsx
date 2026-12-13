@@ -56,7 +56,7 @@ export function LiveResults({ q }: { q: string }) {
         <div>
           <h2 className="text-lg font-semibold">Live listings</h2>
           <p className="text-xs text-zinc-500">
-            eBay, Vinted and Depop, newest first, scored against what “{q}” resells for
+            Best first. Worth it is out of 10, profit is after fees and postage, compared with what “{q}” resells for
             {data?.resale.value ? <> (about <b>£{data.resale.value.toFixed(0)}</b>)</> : null}.
           </p>
         </div>
@@ -69,7 +69,7 @@ export function LiveResults({ q }: { q: string }) {
           return (
             <button key={s} onClick={() => setShown((v) => ({ ...v, [s]: !v[s] }))} aria-pressed={shown[s]}
               className={`badge h-8 gap-1.5 px-3 text-xs ${shown[s] ? SITE[s].cls : "bg-zinc-100 text-zinc-500 line-through"}`}>
-              {SITE[s].name}{st ? (st.ok ? ` · ${st.count}` : " · !") : ""}
+              {SITE[s].name}{st ? (st.ok || st.count ? ` · ${st.count}` : s === "ebay" ? " · !" : "") : ""}
             </button>
           );
         })}
@@ -82,13 +82,29 @@ export function LiveResults({ q }: { q: string }) {
         </form>
       </div>
 
-      {data?.sources.filter((s) => !s.ok).map((s) => (
+      {data?.sources.filter((s) => !s.ok && s.site === "ebay").map((s) => (
         <div key={s.site} className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1">{s.error}</span>
-          <a href={s.searchUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Open {SITE[s.site].name}</a>
+          <a href={s.searchUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Open eBay</a>
         </div>
       ))}
+      {(() => {
+        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay") ?? [];
+        if (!closed.length) return null;
+        return (
+          <div className="rounded-2xl border border-zinc-200 bg-surface p-3 text-xs text-zinc-600">
+            <p>{closed.map((s) => SITE[s.site].name).join(" and ")} don&apos;t let other apps search them, so tap to search there. Your Vintify extension&apos;s finds from your computer show up here too.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {closed.map((s) => (
+                <a key={s.site} href={s.searchUrl} target="_blank" rel="noreferrer" className={`btn-sm inline-flex items-center gap-1.5 rounded-xl px-3 font-semibold ${SITE[s.site].cls}`}>
+                  <ExternalLink className="h-3.5 w-3.5" /> Search on {SITE[s.site].name}
+                </a>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
       {data?.demo && <p className="text-xs text-zinc-500">Sample eBay results: add the eBay keys for live ones.</p>}
 
       {loading && !data ? (
@@ -109,7 +125,8 @@ function ResultCard({ r }: { r: MarketResult }) {
   const [saved, setSaved] = useState(false);
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState("");
-  const tone = r.score >= 75 ? "bg-brand-600 text-white" : r.score >= 55 ? "bg-brand-100 text-brand-800" : "bg-surface/95 text-zinc-700";
+  const tone = r.worth == null ? "" : r.worth >= 7 ? "bg-brand-600 text-white" : r.worth >= 4 ? "bg-amber-400 text-amber-950" : "bg-zinc-200 text-zinc-700";
+  const fakeTone = r.fake.level === "high" ? "bg-red-50 text-red-700 ring-1 ring-red-200" : r.fake.level === "medium" ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200" : "bg-zinc-50 text-zinc-600 ring-1 ring-zinc-200";
 
   async function save() {
     const res = await fetch("/api/market-search/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
@@ -135,21 +152,28 @@ function ResultCard({ r }: { r: MarketResult }) {
           <img src={r.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
         ) : <div className="grid h-full place-items-center text-zinc-300"><Shirt className="h-10 w-10" strokeWidth={1.25} /></div>}
         <span className={`absolute top-2 left-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold shadow-soft ${SITE[r.site].cls}`}>{SITE[r.site].name}</span>
-        {r.est_resale > 0 && <span className={`absolute top-2 right-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold shadow-soft ${tone}`} title="Deal score out of 100">{r.score}</span>}
+        {r.worth != null && <span className={`absolute top-2 right-2 rounded-md px-1.5 py-0.5 text-[11px] font-bold shadow-soft ${tone}`} title="Worth it, out of 10">{r.worth}/10</span>}
         {r.listed_at && <span className="absolute bottom-2 right-2 rounded-md bg-surface/95 px-1.5 py-0.5 text-[11px] text-zinc-700 shadow-soft">{ago(r.listed_at)}</span>}
       </a>
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="line-clamp-2 text-xs font-medium text-ink">{r.title}</div>
         {(r.size || r.brand) && <div className="truncate text-[11px] text-zinc-500">{[r.brand, r.size].filter(Boolean).join(" · ")}</div>}
-        <div className="flex items-baseline justify-between gap-1">
-          <span className="text-sm font-semibold">£{r.price.toFixed(2)}</span>
-          {r.est_resale > 0 && <span className={`text-xs font-semibold ${r.est_profit > 0 ? "text-brand-700" : "text-zinc-400"}`}>{r.est_profit > 0 ? `+£${r.est_profit.toFixed(0)}` : "no profit"}</span>}
+        <div className="text-sm font-semibold">£{r.price.toFixed(2)}</div>
+        {(r.shipping > 0 || r.buyer_fee > 0) && <div className="-mt-1.5 text-[11px] text-zinc-500">£{cost(r).toFixed(2)} with {r.buyer_fee > 0 ? "buyer fee" : "postage"}</div>}
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-zinc-50 p-1.5 text-center">
+          <div><div className="text-[10px] text-zinc-500">Worth it</div><div className="text-xs font-bold">{r.worth != null ? `${r.worth}/10` : "?"}</div></div>
+          <div><div className="text-[10px] text-zinc-500">Profit</div><div className={`text-xs font-bold ${r.est_profit > 0 ? "text-brand-700" : "text-zinc-400"}`}>{r.est_resale > 0 ? (r.est_profit > 0 ? `£${r.est_profit.toFixed(0)}` : "None") : "?"}</div></div>
         </div>
-        {(r.shipping > 0 || r.buyer_fee > 0) && <div className="text-[11px] text-zinc-500">£{cost(r).toFixed(2)} with {r.buyer_fee > 0 ? "buyer fee" : "postage"}</div>}
+        <button type="button" onClick={fakeometer} disabled={checking || (r.site !== "ebay" && !r.image)} title={`${r.fake.reason} Tap to check the photos properly (uses one check).`}
+          className={`rounded-md px-1.5 py-1 text-left text-[10px] font-medium ${fakeTone}`}>
+          Fake risk: {r.fake.level === "high" ? "High" : r.fake.level === "medium" ? "Medium" : "Low"} <span className="font-normal opacity-75">· quick guess</span>
+          <span className="block font-semibold underline">Check photos</span>
+        </button>
+        {r.from_extension && <div className="text-[10px] text-zinc-500">Found by your extension</div>}
         {r.reasons.length > 0 && <div className="flex flex-wrap gap-1">{r.reasons.map((x) => <span key={x} title={REASON[x].help} className={`badge text-[10px] ${REASON[x].cls}`}>{REASON[x].label}</span>)}</div>}
         <div className="mt-auto flex items-center gap-1 pt-1">
           <a href={r.url} target="_blank" rel="noreferrer" className="btn-dark btn-sm min-w-0 flex-1 px-1.5" title={`Open on ${SITE[r.site].name}`}><ExternalLink className="h-3.5 w-3.5" /> View</a>
-          <button onClick={fakeometer} disabled={checking || (r.site !== "ebay" && !r.image)} className="btn-ghost btn-sm w-8 px-0 text-fuchsia-600" title="Fakeometer: check this listing (uses one check)">
+          <button onClick={fakeometer} disabled={checking || (r.site !== "ebay" && !r.image)} className="btn-ghost btn-sm w-8 px-0 text-fuchsia-600" title="Fakeometer: check the photos properly (uses one check)" aria-label="Fakeometer photo check">
             {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanSearch className="h-4 w-4" />}
           </button>
           <button onClick={save} disabled={saved} className={`btn-ghost btn-sm w-8 px-0 ${saved ? "text-brand-700" : ""}`} title={saved ? "Saved" : "Save to Saved"}>

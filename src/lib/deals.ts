@@ -11,9 +11,9 @@ import { SITE_NAME, scoreResult, searchSite, vintedDepopEnabled } from "./market
  *
  * Runs server-side on a schedule (every 30 minutes on Pro), so it needs no browser and works for
  * people who only use their phone. eBay goes through the official Browse API. Vinted and Depop
- * are searched best effort through market-search.ts (one results page per saved search; they
- * often block servers, and their terms forbid automated access, so SEARCH_VINTED_DEPOP=off turns
- * that off). The extension's opt-in auto-search still works on top, from the user's own browser.
+ * block server searches, so they're checked by the extension's opt-in auto-search in the user's
+ * own browser (its finds land in the same Deals list). SEARCH_VINTED_DEPOP=on makes the server
+ * try them too, best effort.
  */
 
 export type DealReason = "underpriced" | "misspelt" | "poor_listing" | "new";

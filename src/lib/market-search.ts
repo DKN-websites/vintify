@@ -10,7 +10,9 @@ import { buyerFee } from "./check";
  *  - Vinted and Depop: best effort. They have no public API, so this reads the same JSON their own
  *    search pages load. Their terms forbid automated access and they often block server IPs, so a
  *    failure here is normal: that site is reported as unavailable and the others still show.
- *    Set SEARCH_VINTED_DEPOP=off to switch these two off entirely.
+ *    They block server searches (403), so this is OFF unless SEARCH_VINTED_DEPOP=on. When off, the
+ *    Search page shows "Search on Vinted / Depop" buttons instead, plus anything the user's own
+ *    browser extension has already found for that search.
  *
  * Only the searched-for query is fetched (one results page per site): nothing is crawled.
  */
@@ -36,16 +38,22 @@ export interface MarketResult {
   est_profit: number;
   score: number;
   reasons: DealReason[];
+  worth: number | null;  // "Worth it" out of 10 (null when there's no resale value to compare with)
+  fake: QuickFake;       // quick guess from price and wording; the full Fakeometer checks the photos
+  from_extension?: boolean;
 }
 
-export interface SourceStatus { site: MarketSite; ok: boolean; count: number; error?: string; searchUrl: string }
+/** A free, instant fake-risk guess. Not a photo check: the Fakeometer button runs the real one. */
+export interface QuickFake { level: "low" | "medium" | "high"; reason: string }
+
+export interface SourceStatus { site: MarketSite; ok: boolean; count: number; error?: string; off?: boolean; searchUrl: string }
 export interface MarketSearch { query: string; results: MarketResult[]; sources: SourceStatus[]; resale: { value: number; count: number }; demo: boolean }
 
-type Raw = Omit<MarketResult, "est_resale" | "est_profit" | "score" | "reasons">;
+type Raw = Omit<MarketResult, "est_resale" | "est_profit" | "score" | "reasons" | "worth" | "fake" | "from_extension">;
 
 const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const TIMEOUT = 9000;
-export const vintedDepopEnabled = () => !/^(0|off|false|no)$/i.test(process.env.SEARCH_VINTED_DEPOP ?? "");
+export const vintedDepopEnabled = () => /^(1|on|true|yes)$/i.test((process.env.SEARCH_VINTED_DEPOP ?? "").trim());
 
 export const searchUrl: Record<MarketSite, (q: string, max?: number | null) => string> = {
   ebay: (q, max) => `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(q)}&_sop=10${max ? `&_udhi=${max}` : ""}`,
@@ -197,10 +205,39 @@ export const searchSite = (site: MarketSite, q: string, max?: number | null) => 
 
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 
+// ---------------- quick fake check and "worth it" ----------------
+/** Brands that are faked a lot, so a very low price is a warning sign. */
+const OFTEN_FAKED = ["stone island", "moncler", "canada goose", "cp company", "c.p. company", "supreme", "off-white", "off white", "burberry", "ralph lauren",
+  "nike tech", "jordan", "yeezy", "louis vuitton", "gucci", "prada", "balenciaga", "dior", "chanel", "trapstar", "corteiz", "essentials", "fear of god",
+  "arc'teryx", "arcteryx", "the north face", "north face", "lacoste", "palm angels", "amiri", "chrome hearts", "bape", "a bathing ape", "dr. martens", "ugg"];
+const FAKE_WORDS = /\b(replica|rep|1:1|inspired|dupe|fake|copy|unbranded|not genuine|aaa|style of|look ?alike)\b/i;
+
+export function quickFake(r: Pick<Raw, "title" | "brand" | "price" | "shipping" | "buyer_fee">, resale: number, query: string): QuickFake {
+  const text = `${r.title} ${r.brand ?? ""} ${query}`.toLowerCase();
+  if (FAKE_WORDS.test(r.title)) return { level: "high", reason: "The title has words like “inspired”, “replica” or “1:1”." };
+  const faked = OFTEN_FAKED.some((b) => text.includes(b));
+  const ratio = resale ? (r.price + r.shipping + r.buyer_fee) / resale : 1;
+  if (faked && ratio < 0.12) return { level: "high", reason: "A brand that's often faked, at a price far below what it normally sells for." };
+  if (faked && ratio < 0.25) return { level: "medium", reason: "A brand that's often faked, and cheaper than usual. Check the photos." };
+  if (!faked && ratio < 0.1) return { level: "medium", reason: "Much cheaper than usual. Check the photos and the seller's reviews." };
+  return { level: "low", reason: faked ? "Often-faked brand, but the price looks normal." : "Nothing looks off from the price and title." };
+}
+
+/** "Worth it" out of 10: the deal score, pulled down for fake risk or no profit. */
+export function worthOutOf10(score: number, profit: number, resale: number, fake: QuickFake): number | null {
+  if (!resale) return null;
+  let w = Math.round(score / 10);
+  if (profit <= 0) w = Math.min(w, 1);
+  if (fake.level === "medium") w -= 1;
+  if (fake.level === "high") w = Math.min(w, 2);
+  return Math.max(0, Math.min(10, w));
+}
+
 /** Scores one listing against the resale value of the search, the same way the deal finder does. */
 export function scoreResult(r: Raw, resale: number, query: string): MarketResult {
   const cost = r.price + r.shipping + r.buyer_fee;
-  if (!resale) return { ...r, est_resale: 0, est_profit: 0, score: 0, reasons: [] };
+  const fake = quickFake(r, resale, query);
+  if (!resale) return { ...r, est_resale: 0, est_profit: 0, score: 0, reasons: [], worth: null, fake };
   const reasons: DealReason[] = [];
   const brand = words(query)[0];
   if (brand && brand.length > 2 && !r.title.toLowerCase().includes(brand) && !(r.brand ?? "").toLowerCase().includes(brand)) reasons.push("misspelt");
@@ -208,7 +245,7 @@ export function scoreResult(r: Raw, resale: number, query: string): MarketResult
   if (r.listed_at && Date.now() - Date.parse(r.listed_at) < 24 * 3600_000) reasons.push("new");
   const s = score(cost, resale, reasons);
   if (cost < resale * 0.7) reasons.unshift("underpriced");
-  return { ...r, est_resale: +resale.toFixed(2), est_profit: s.profit, score: s.score, reasons };
+  return { ...r, est_resale: +resale.toFixed(2), est_profit: s.profit, score: s.score, reasons, worth: worthOutOf10(s.score, s.profit, resale, fake), fake };
 }
 
 const cache = new Map<string, { at: number; v: MarketSearch }>();
@@ -245,9 +282,9 @@ export async function searchMarkets(query: string, opts: { maxPrice?: number | n
       sources.push({ ...base, ok: false, count: 0, error: msg });
     }
   });
-  if (!vintedDepopEnabled()) for (const site of ["vinted", "depop"] as const) sources.push({ site, ok: false, count: 0, error: `${SITE_NAME[site]} search is switched off. Open it on ${SITE_NAME[site]} instead.`, searchUrl: searchUrl[site](q, opts.maxPrice) });
+  if (!vintedDepopEnabled()) for (const site of ["vinted", "depop"] as const) sources.push({ site, ok: false, off: true, count: 0, searchUrl: searchUrl[site](q, opts.maxPrice) });
 
-  results.sort((a, b) => b.score - a.score || a.price + a.shipping + a.buyer_fee - (b.price + b.shipping + b.buyer_fee));
+  results.sort((a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score || a.price + a.shipping + a.buyer_fee - (b.price + b.shipping + b.buyer_fee));
   const v: MarketSearch = { query: q, results, sources, resale, demo: !ebayEnabled() };
   cache.set(key, { at: Date.now(), v });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);
