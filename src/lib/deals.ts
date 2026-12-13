@@ -4,14 +4,16 @@ import { me, uid } from "./context";
 import { demoAllowed } from "./mode";
 import { notify } from "./notify";
 import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pricing";
+import { SITE_NAME, scoreResult, searchSite, vintedDepopEnabled } from "./market-search";
 
 /**
  * Deal finder.
  *
- * Runs server-side on a schedule against eBay's official Browse API, so it needs no browser,
- * can't be blocked by page changes, and stays inside eBay's terms. Vinted and Depop forbid
- * scraping and automated browsing, so the server never touches them: they're covered with
- * saved-search links, and the extension's opt-in auto-search, which runs in the user's own browser.
+ * Runs server-side on a schedule (every 30 minutes on Pro), so it needs no browser and works for
+ * people who only use their phone. eBay goes through the official Browse API. Vinted and Depop
+ * are searched best effort through market-search.ts (one results page per saved search; they
+ * often block servers, and their terms forbid automated access, so SEARCH_VINTED_DEPOP=off turns
+ * that off). The extension's opt-in auto-search still works on top, from the user's own browser.
  */
 
 export type DealReason = "underpriced" | "misspelt" | "poor_listing" | "new";
@@ -155,17 +157,41 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
           });
         }
       }
+      // Vinted and Depop: newest listings for the same search, scored against the same eBay resale value.
+      if (vintedDepopEnabled()) {
+        for (const site of ["vinted", "depop"] as const) {
+          try {
+            for (const raw of await searchSite(site, w.query, maxPrice)) {
+              if (raw.price > maxPrice) continue;
+              const r = scoreResult(raw, est.value, w.query);
+              if (r.est_profit < w.min_profit) continue;
+              found.push({
+                watch_id: w.id, source: site, external_id: r.id, title: r.title, price: r.price, shipping: r.shipping + r.buyer_fee,
+                currency: r.currency, url: r.url, image: r.image, est_resale: r.est_resale, est_profit: r.est_profit, score: r.score, reasons: r.reasons, listed_at: r.listed_at,
+              });
+            }
+          } catch (e) {
+            notes.push(`${SITE_NAME[site]} couldn't be searched this time (${(e as Error).message.split(".")[0]}).`);
+          }
+        }
+      }
     }
   }
 
-  let added = 0;
+  let added = 0, alerted = 0;
   for (const d of found) {
     if (insertDeal(d)) {
       added++;
-      if (d.score >= 60)
-        notify("deal", `£${d.est_profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${(d.price + d.shipping).toFixed(2)} on eBay, resells for about £${d.est_resale.toFixed(0)}. Found by “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.external_id)}`, `deal:${d.external_id}`);
+      if (d.score >= 60) {
+        alerted++;
+        const site = SITE_NAME[d.source as keyof typeof SITE_NAME] ?? "eBay";
+        notify("deal", `£${d.est_profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${(d.price + d.shipping).toFixed(2)} on ${site}, resells for about £${d.est_resale.toFixed(0)}. Found by “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.external_id)}`, `deal:${d.external_id}`);
+      }
     }
   }
+  // Smaller finds get one summary per scan instead of a notification each.
+  if (added > alerted)
+    notify("deal", `${added - alerted} new listing${added - alerted === 1 ? "" : "s"} for “${w.name}”`, "New matches on eBay, Vinted or Depop that clear your minimum profit.", "/deals", `watchsum:${w.id}:${new Date().toISOString().slice(0, 16)}`);
   db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ? AND user_id = ?").run(w.id, uid());
   return { found: added, notes };
 }

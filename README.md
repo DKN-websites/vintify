@@ -48,6 +48,16 @@ src/app/api/...       REST routes used by the UI
 5. **Listings**: title, description, hashtags and form fields per platform, with hard limits enforced (eBay 80-char titles, Depop 1000-char descriptions…). Copy buttons and a link to each sell page.
 6. **Inventory**: mark an item listed / sold / removed on each platform. Selling it anywhere flags every other live listing in red and blocks relisting.
 
+## Live search on phones (no extension needed)
+
+The Search page (`/search`) searches **eBay, Vinted and Depop at the same time from the server**, so it works in mobile Chrome and Safari. Results show on one screen with photo, price (plus postage or Vinted's buyer fee), site, a deal score and estimated profit against what the search resells for on eBay. Filter by site, sort by best deal, cheapest or newest, and set a max price. Each result has **View** (opens the listing), **Fakeometer** (checks its photos; uses one check from the allowance) and **Save**.
+
+- **eBay**: official Browse API, using `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`.
+- **Vinted and Depop**: best effort. They have no public API, so the server reads the same JSON their own search pages load, one page per search (no crawling). Their terms forbid automated access and they often block server IPs; when a site fails or times out, that site shows a "couldn't search" note with a link to open it there, and the other results still show. The risk is to the server's IP being blocked, not to anyone's Vinted or Depop account (no login is used). Set `SEARCH_VINTED_DEPOP=off` to switch it off.
+- Results are cached for 5 minutes and each user can run 12 searches a minute (`src/lib/market-search.ts`, `/api/market-search`).
+
+**Saved searches re-check all three sites.** Press *Watch this search*: on every deal scan (every 30 minutes on Pro, every 3 hours on Base) Vintify runs that search on eBay, Vinted and Depop, saves new listings that clear your minimum profit to Deals, and notifies you: one alert per great deal (score 60+) and a single summary for the rest.
+
 ## Deal finder, saved items and notifications
 
 - **Deal finder** (`/deals`): add a search such as "Ralph Lauren knit jumper". Vintify values it from eBay comparables, then scans eBay's official Browse API (newest first, under your max price) every 30 minutes. Each hit is scored 0 to 100 by profit after resale fees and postage, with bonuses for:
@@ -60,7 +70,7 @@ src/app/api/...       REST routes used by the UI
 - **Scheduler**: starts with the server (`src/instrumentation.ts`). On serverless hosting, call `POST /api/jobs` from a cron instead and set `CRON_SECRET`.
 
 ### Why not a browser bot that searches and pastes?
-Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, each search has "check by hand" links, and the extension's opt-in auto-search (below) can check them in the user's own browser at their own risk.
+Driving a browser tab to search Vinted or Depop and copy results breaks both platforms' terms (bots and scraping are banned), risks your accounts, and breaks whenever their pages change. eBay's official API gives the same data reliably and legally. For Vinted and Depop, the server's live search reads one page of public results per search on a best-effort basis (see Live search above), each search has "check by hand" links, and the extension's opt-in auto-search (below) can check them in the user's own browser.
 
 ## Accounts and subscriptions
 
@@ -94,7 +104,7 @@ The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (heal
 
 Vinted and Depop have no public API and ban bots, so Vintify works with them through a Chrome extension (`extension/`) that acts when you click, on the page you have open, and never presses Post for you.
 
-**Auto-search (opt-in, off by default).** Switched on in the extension popup, it checks the user's saved deal searches every ~30 minutes (randomised ±15%). Each round opens up to 6 searches, one at a time, in a background tab of the user's own browser; the page loads and is scrolled slowly for about 30 seconds, the listings on screen are read and the tab is closed, with 15–45 s random pauses between searches. Listings are scored by `/api/ext/autoscan` with the usual deal scoring; ones that clear the search's minimum profit are saved to Deals, the best ones raise a Vintify notification, and the extension shows a Chrome notification. The server never contacts Vinted or Depop. This is still automated browsing, which both sites' terms prohibit, so it is the user's choice and risk.
+**Auto-search (opt-in, off by default).** Switched on in the extension popup, it checks the user's saved deal searches every ~30 minutes (randomised ±15%). Each round opens up to 6 searches, one at a time, in a background tab of the user's own browser; the page loads and is scrolled slowly for about 30 seconds, the listings on screen are read and the tab is closed, with 15–45 s random pauses between searches. Listings are scored by `/api/ext/autoscan` with the usual deal scoring; ones that clear the search's minimum profit are saved to Deals, the best ones raise a Vintify notification, and the extension shows a Chrome notification. (The server's own phone-friendly search is described under Live search above.) This is still automated browsing, which both sites' terms prohibit, so it is the user's choice and risk.
 
 - **Fill from Vintify** (sell page): adds the photos and fills title, description and price. Brand, size, condition, colour and category use the sites' own pickers, so the panel shows each value with a Copy button.
 - **Score deals** (any search or shop page): reads the listings on screen, estimates resale from eBay comparables, shows profit and a score on each card, and saves good ones to Deals.

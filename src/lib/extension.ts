@@ -18,7 +18,8 @@ import type { Condition, Platform } from "./types";
  * opened themselves. The one exception is auto-search, which the seller switches on in the
  * extension: every 30 minutes or so it opens their saved deal searches one at a time in a
  * background tab of their own browser, reads the results like a person would, and closes it.
- * Nothing is ever fetched from Vinted or Depop by this server, and nothing is posted for them.
+ * Nothing is ever posted to Vinted or Depop for the seller. (The server's own best-effort search of
+ * their public results, for phones, lives in market-search.ts.)
  */
 
 export type ExtPlatform = "vinted" | "depop";

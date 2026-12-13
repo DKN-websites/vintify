@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { runCheck, saveCheck, type Source } from "@/lib/check";
 import { countItemUse, itemsUsedThisMonth } from "@/lib/users";
-import { LinkError, fetchEbayListing, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
+import { LinkError, fetchEbayListing, fetchListingPhotos, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -22,6 +22,18 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   let price = num(form.get("price")), postage = num(form.get("postage"));
   let images: Buffer[] = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));
   let listing: Omit<LinkedListing, "images"> | null = null;
+
+  // From a live search result: the photo URL(s) the search already returned, from the sites' own image hosts.
+  const photoUrls = form.getAll("photo_url").map(String).slice(0, 4);
+  if (!images.length && link && photoUrls.length) {
+    const { kind } = linkKind(link);
+    images = await fetchListingPhotos(photoUrls);
+    if (images.length && kind !== "unknown") {
+      source = kind;
+      const title = String(form.get("title") ?? "").slice(0, 200);
+      listing = { title, price: price ?? 0, postage: postage ?? 0, url: link, image: photoUrls[0] };
+    }
+  }
 
   if (!images.length && link) {
     const { kind, ebayId } = linkKind(await resolveShortLink(link));
