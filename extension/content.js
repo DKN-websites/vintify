@@ -89,12 +89,14 @@
     }[kind];
     const onItem = ITEM_HREF.test(location.pathname) && kind === "browse";
     set(`<div class="muted">${onItem ? `You're looking at a ${PNAME} listing. Check how likely it is to be fake and whether it's worth buying.` : hint}</div>
-      ${onItem ? `<button class="btn primary" data-a="check">Check this listing (Fakeometer)</button>` : ""}
+      ${onItem ? `<button class="btn primary" data-a="check">Check this listing (Fakeometer)</button>
+      <button class="btn" data-a="stats">My listing: send views to Vintify</button>` : ""}
       <button class="btn ${kind === "sell" ? "primary" : ""}" data-a="fill">Fill this form from Vintify</button>
       <button class="btn ${kind === "browse" && !onItem ? "primary" : ""}" data-a="score">Score deals on this page</button>
       <button class="btn ${kind === "sold" ? "primary" : ""}" data-a="sold">Sync sold items from this page</button>`);
     body.querySelector('[data-a="fill"]').onclick = pickItem;
     if (onItem) body.querySelector('[data-a="check"]').onclick = checkListing;
+    if (onItem) body.querySelector('[data-a="stats"]').onclick = sendStats;
     body.querySelector('[data-a="score"]').onclick = scoreDeals;
     body.querySelector('[data-a="sold"]').onclick = syncSold;
   }
@@ -494,6 +496,43 @@
       <div class="muted" style="font-size:11px;margin-top:8px">An AI opinion from photos, not a guarantee.</div>${back()}`);
     wireBack();
   }
+  // ======================================================================
+  // 4b. Views and likes on your own listing, so Vintify can tell you when to repost
+  // ======================================================================
+  // Reads the numbers shown on this page only. You check them before anything is sent.
+  function readStats() {
+    const text = document.body.innerText.replace(/\u00a0/g, " ");
+    const num = (res) => { for (const re of res) { const m = text.match(re); if (m) return parseInt(m[1].replace(/[,.]/g, ""), 10); } return null; };
+    const aria = (re) => { for (const el of document.querySelectorAll("[aria-label]")) { const m = el.getAttribute("aria-label").match(re); if (m) return parseInt(m[1], 10); } return null; };
+    const views = num([/(\d[\d,.]*)\s+views?\b/i, /\bviews?\s*:?\s*(\d[\d,.]*)/i]);
+    const likes = num([/(\d[\d,.]*)\s+(?:favourites?|favorites?|likes?|people like this)\b/i, /\b(?:favourites?|favorites?|likes?)\s*:?\s*(\d[\d,.]*)/i]) ?? aria(/(\d+)\s*(?:favourites?|favorites?|likes?)/i);
+    return { views, likes };
+  }
+  function sendStats() {
+    const { views, likes } = readStats();
+    const lk = PLATFORM === "vinted" ? "Favourites" : "Likes";
+    set(`<div class="muted">${views != null || likes != null ? "Found these on the page. Check them, then send." : "Couldn't spot the numbers on this page. Type them in from your listing."}</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <label style="flex:1" class="muted">Views<input id="sv" type="search" inputmode="numeric" value="${views ?? ""}" /></label>
+        <label style="flex:1" class="muted">${lk}<input id="sl" type="search" inputmode="numeric" value="${likes ?? ""}" /></label>
+      </div>
+      <button class="btn primary" data-go>Send to Vintify</button>${back()}
+      <div class="note">Only works on your own listing, once you've marked it listed in Vintify with this link.</div>`);
+    wireBack();
+    body.querySelector("[data-go]").onclick = async () => {
+      const n = (id) => { const v = body.querySelector(id).value.replace(/\D/g, ""); return v === "" ? null : +v; };
+      const r = await api("/api/ext/stats", { platform: PLATFORM, url: location.href.split("?")[0], views: n("#sv"), likes: n("#sl") });
+      if (!r.ok) return set(error(r.data.error) + back()), wireBack();
+      const h = r.data.health;
+      const col = { repost: "#dc2626", slow: "#d97706", ok: "#059669", new: "#71717a", check: "#2563eb" }[h.level];
+      set(`<div class="t" style="font-weight:700">${esc(r.data.name)}</div>
+        <div style="margin-top:8px;font-size:16px;font-weight:800;color:${col}">${esc(h.title)}</div>
+        <div class="note">${esc(h.detail)}</div>
+        <div class="muted" style="margin-top:8px">Saved. Vintify will remind you if it needs reposting.</div>${back()}`);
+      wireBack();
+    };
+  }
+
   // ======================================================================
   // 5. Auto-search: read a saved-search page the extension opened in the background
   // ======================================================================

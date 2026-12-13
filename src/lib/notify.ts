@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { db } from "./db";
 import { uid } from "./context";
 
-export type NotificationType = "deal" | "delist" | "stale" | "system";
+export type NotificationType = "deal" | "delist" | "stale" | "reminder" | "system";
 export interface Notification { id: string; type: NotificationType; title: string; body: string | null; href: string | null; created_at: string; read_at: string | null }
 
 /** Creates a notification. With a dedupe key, the same event is only ever notified once. */

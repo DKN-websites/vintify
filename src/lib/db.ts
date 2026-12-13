@@ -195,6 +195,31 @@ function migrate(db: Database.Database) {
       db.pragma("user_version = 1");
     }).immediate();
   }
+  // v2: listing helper. Views and likes the seller reads off their own Vinted/Depop listing,
+  // and "post it now" reminders at a good time of day.
+  db.transaction(() => {
+    const v = db.pragma("user_version", { simple: true }) as number;
+    if (v >= 2) return;
+    db.exec(`
+      ALTER TABLE platform_listings ADD COLUMN views INTEGER;
+      ALTER TABLE platform_listings ADD COLUMN likes INTEGER;
+      ALTER TABLE platform_listings ADD COLUMN stats_at TEXT;
+      ALTER TABLE platform_listings ADD COLUMN listed_at TEXT;
+      UPDATE platform_listings SET listed_at = updated_at WHERE status = 'live';
+      CREATE TABLE IF NOT EXISTS post_reminders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        platform TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'post',             -- post | repost
+        due_at TEXT NOT NULL,                          -- UTC ISO time
+        sent_at TEXT,
+        UNIQUE (item_id, platform, kind)
+      );
+      CREATE INDEX IF NOT EXISTS post_reminders_due ON post_reminders(user_id, sent_at, due_at);
+    `);
+    db.pragma("user_version = 2");
+  }).immediate();
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());

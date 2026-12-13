@@ -26,8 +26,11 @@ export class EbayError extends Error {
   constructor(message: string, public status = 400, public details?: unknown) { super(message); }
 }
 
+/** The RuName (eBay's name for the redirect URL), with stray quotes and spaces removed. */
+const runame = () => (process.env.EBAY_RUNAME ?? "").trim().replace(/^["']|["']$/g, "").trim();
+
 export function sellConfigured() {
-  return Boolean(ebayKeys().id && ebayKeys().secret && process.env.EBAY_RUNAME);
+  return Boolean(ebayKeys().id && ebayKeys().secret && runame());
 }
 export function sellConnected() {
   return Boolean(getSetting("ebay_refresh_token"));
@@ -40,7 +43,7 @@ export function connectedUser() {
 export function authorizeUrl(state: string) {
   const u = new URL(`https://${AUTH_HOST}/oauth2/authorize`);
   u.searchParams.set("client_id", ebayKeys().id);
-  u.searchParams.set("redirect_uri", process.env.EBAY_RUNAME!);
+  u.searchParams.set("redirect_uri", runame());
   u.searchParams.set("response_type", "code");
   u.searchParams.set("scope", SCOPES.join(" "));
   u.searchParams.set("state", state);
@@ -61,21 +64,24 @@ async function tokenRequest(body: Record<string, string>) {
 }
 
 export async function exchangeCode(code: string) {
-  const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: process.env.EBAY_RUNAME! });
+  const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: runame() });
   setSetting("ebay_refresh_token", t.refresh_token!);
   setSetting("ebay_access_token", JSON.stringify({ v: t.access_token, exp: Date.now() + t.expires_in * 1000 }));
   if (t.refresh_token_expires_in) setSetting("ebay_refresh_expires", String(Date.now() + t.refresh_token_expires_in * 1000));
   try {
     const me = await fetch(`https://${EBAY_ENV.replace("api.", "apiz.")}/commerce/identity/v1/user/`, { headers: { Authorization: `Bearer ${t.access_token}` } });
-    if (me.ok) setSetting("ebay_username", (await me.json()).username ?? "connected");
-    else setSetting("ebay_username", "connected");
+    if (me.ok) {
+      const j = await me.json();
+      setSetting("ebay_username", j.username ?? "connected");
+      if (j.userId) setSetting("ebay_user_id", String(j.userId));
+    } else setSetting("ebay_username", "connected");
   } catch {
     setSetting("ebay_username", "connected");
   }
 }
 
 export function disconnect() {
-  for (const k of ["ebay_refresh_token", "ebay_access_token", "ebay_refresh_expires", "ebay_username", "ebay_policies"]) setSetting(k, null);
+  for (const k of ["ebay_refresh_token", "ebay_access_token", "ebay_refresh_expires", "ebay_username", "ebay_user_id", "ebay_policies", "ebay_location_ok"]) setSetting(k, null);
 }
 
 async function userToken(): Promise<string> {
