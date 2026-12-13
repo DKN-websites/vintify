@@ -7,7 +7,7 @@
  *  - Fulfillment API: new orders, used to detect sales and trigger delist alerts
  */
 import { getSetting, setSetting } from "./db";
-import { EBAY_ENV, MARKETPLACE, ebayToken } from "./pricing";
+import { EBAY_ENV, MARKETPLACE, ebayKeys, ebayToken } from "./pricing";
 import type { ItemAttributes } from "./types";
 
 const AUTH_HOST = EBAY_ENV.includes("sandbox") ? "auth.sandbox.ebay.com" : "auth.ebay.com";
@@ -27,7 +27,7 @@ export class EbayError extends Error {
 }
 
 export function sellConfigured() {
-  return Boolean(process.env.EBAY_CLIENT_ID && process.env.EBAY_CLIENT_SECRET && process.env.EBAY_RUNAME);
+  return Boolean(ebayKeys().id && ebayKeys().secret && process.env.EBAY_RUNAME);
 }
 export function sellConnected() {
   return Boolean(getSetting("ebay_refresh_token"));
@@ -39,7 +39,7 @@ export function connectedUser() {
 // ---------------- OAuth ----------------
 export function authorizeUrl(state: string) {
   const u = new URL(`https://${AUTH_HOST}/oauth2/authorize`);
-  u.searchParams.set("client_id", process.env.EBAY_CLIENT_ID!);
+  u.searchParams.set("client_id", ebayKeys().id);
   u.searchParams.set("redirect_uri", process.env.EBAY_RUNAME!);
   u.searchParams.set("response_type", "code");
   u.searchParams.set("scope", SCOPES.join(" "));
@@ -47,7 +47,7 @@ export function authorizeUrl(state: string) {
   return u.toString();
 }
 
-const basic = () => "Basic " + Buffer.from(`${process.env.EBAY_CLIENT_ID}:${process.env.EBAY_CLIENT_SECRET}`).toString("base64");
+const basic = () => "Basic " + Buffer.from(`${ebayKeys().id}:${ebayKeys().secret}`).toString("base64");
 
 async function tokenRequest(body: Record<string, string>) {
   const res = await fetch(`${API}/identity/v1/oauth2/token`, {

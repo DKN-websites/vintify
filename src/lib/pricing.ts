@@ -3,23 +3,44 @@ import { PLATFORMS, type Comparable, type ItemAttributes, type PricingResult } f
 
 import { demoAllowed, requireLive } from "./mode";
 
-export const EBAY_ENV = process.env.EBAY_ENV === "sandbox" ? "api.sandbox.ebay.com" : "api.ebay.com";
+export const EBAY_ENV = process.env.EBAY_ENV?.trim() === "sandbox" ? "api.sandbox.ebay.com" : "api.ebay.com";
 export const MARKETPLACE = process.env.EBAY_MARKETPLACE_ID || "EBAY_GB";
 
+/** Railway values pasted with quotes or a trailing space/newline are a common cause of "invalid_client". */
+const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "").trim();
+export const ebayKeys = () => ({ id: clean(process.env.EBAY_CLIENT_ID), secret: clean(process.env.EBAY_CLIENT_SECRET) });
+
 export function ebayEnabled() {
-  return Boolean(process.env.EBAY_CLIENT_ID && process.env.EBAY_CLIENT_SECRET);
+  const k = ebayKeys();
+  return Boolean(k.id && k.secret);
 }
+
+/** An eBay problem whose message says what to fix; safe to show (never contains the keys). */
+export class EbayApiError extends Error {}
 
 let token: { value: string; expires: number } | null = null;
 export async function ebayToken() {
   if (token && token.expires > Date.now() + 60_000) return token.value;
-  const basic = Buffer.from(`${process.env.EBAY_CLIENT_ID}:${process.env.EBAY_CLIENT_SECRET}`).toString("base64");
+  const { id, secret } = ebayKeys();
+  const sandboxKey = /-SBX-/i.test(id);
+  if (sandboxKey && !EBAY_ENV.includes("sandbox"))
+    throw new EbayApiError("EBAY_CLIENT_ID is a Sandbox key (it contains SBX). Use the Production keyset from developer.ebay.com → My Keys, or set EBAY_ENV=sandbox.");
+  const basic = Buffer.from(`${id}:${secret}`).toString("base64");
   const res = await fetch(`https://${EBAY_ENV}/identity/v1/oauth2/token`, {
     method: "POST",
     headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "client_credentials", scope: "https://api.ebay.com/oauth/api_scope" }),
+    signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new Error(`eBay auth failed (${res.status})`);
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({})) as { error?: string; error_description?: string };
+    console.error("[vintify] eBay token request failed", res.status, j.error, j.error_description);
+    if (j.error === "invalid_client")
+      throw new EbayApiError(`eBay rejected the app keys (invalid_client). Check EBAY_CLIENT_ID is the Production App ID and EBAY_CLIENT_SECRET is the Production Cert ID from the same keyset. If they're right, the Production keyset may be switched off: on developer.ebay.com → Alerts & Notifications, set up "Marketplace account deletion" (endpoint ${process.env.APP_URL || "https://vintify.uk"}/api/ebay/account-deletion).`);
+    if (j.error === "invalid_scope")
+      throw new EbayApiError("eBay refused the search permission (invalid_scope). Your eBay app keyset needs the public Buy API scope.");
+    throw new EbayApiError(`eBay sign-in for the app failed (${res.status}${j.error ? ` ${j.error}` : ""}${j.error_description ? `: ${j.error_description}` : ""}).`);
+  }
   const j = await res.json();
   token = { value: j.access_token, expires: Date.now() + j.expires_in * 1000 };
   return token.value;
@@ -52,8 +73,14 @@ export async function ebaySearch(
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${await ebayToken()}`, "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE },
   });
-  if (res.status === 429) throw new Error("eBay rate limit reached; try again later");
-  if (!res.ok) throw new Error(`eBay search failed (${res.status})`);
+  if (res.status === 429) throw new EbayApiError("eBay's daily search limit for this app is used up. It resets at midnight US Pacific time.");
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({})) as { errors?: { errorId?: number; message?: string; longMessage?: string }[] };
+    const e = j.errors?.[0];
+    console.error("[vintify] eBay search failed", res.status, JSON.stringify(j).slice(0, 500));
+    if (res.status === 401 || res.status === 403) { token = null; throw new EbayApiError(`eBay refused the search (${res.status}${e?.message ? `: ${e.message}` : ""}). The keys work but this app may not have Browse API access, or the marketplace (${MARKETPLACE}) isn't allowed.`); }
+    throw new EbayApiError(`eBay search failed (${res.status}${e?.message ? `: ${e.message}` : ""}).`);
+  }
   const j = await res.json();
   return (j.itemSummaries ?? []) as EbaySummary[];
 }
