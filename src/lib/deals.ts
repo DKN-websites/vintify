@@ -157,9 +157,9 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
           });
         }
       }
-      // Vinted and Depop: newest listings for the same search, scored against the same eBay resale value.
+      // Vinted: newest listings for the same search, scored against the same eBay resale value.
       if (vintedDepopEnabled()) {
-        for (const site of ["vinted", "depop"] as const) {
+        for (const site of ["vinted"] as const) {
           try {
             for (const raw of await searchSite(site, w.query, maxPrice)) {
               if (raw.price > maxPrice) continue;
@@ -191,7 +191,7 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
   }
   // Smaller finds get one summary per scan instead of a notification each.
   if (added > alerted)
-    notify("deal", `${added - alerted} new listing${added - alerted === 1 ? "" : "s"} for “${w.name}”`, "New matches on eBay, Vinted or Depop that clear your minimum profit.", "/deals", `watchsum:${w.id}:${new Date().toISOString().slice(0, 16)}`);
+    notify("deal", `${added - alerted} new listing${added - alerted === 1 ? "" : "s"} for “${w.name}”`, "New matches that clear your minimum profit.", "/deals", `watchsum:${w.id}:${new Date().toISOString().slice(0, 16)}`);
   db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ? AND user_id = ?").run(w.id, uid());
   return { found: added, notes };
 }

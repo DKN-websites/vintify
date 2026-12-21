@@ -19,7 +19,6 @@ const SITES = [
   { name: "Vinted", color: "from-teal-400 to-cyan-500", url: (q: string) => `https://www.vinted.co.uk/catalog?search_text=${encodeURIComponent(q)}&order=newest_first`, note: "Newest first" },
   { name: "eBay", color: "from-sky-400 to-blue-500", url: (q: string) => `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(q)}&_sop=10`, note: "Newly listed" },
   { name: "eBay sold", color: "from-amber-400 to-orange-500", url: (q: string) => `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(q)}&LH_Sold=1&LH_Complete=1`, note: "What it really sells for" },
-  { name: "Depop", color: "from-rose-400 to-red-500", url: (q: string) => `https://www.depop.com/search/?q=${encodeURIComponent(q)}`, note: "All listings" },
 ];
 
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
@@ -46,7 +45,7 @@ function SearchInner({ q, phone }: { q: string; phone: boolean }) {
 
           {!phone && <section className="space-y-3">
             <h2 className="text-lg font-semibold">Open the sites yourself</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
               {SITES.map((s) => (
                 <a key={s.name} href={s.url(q)} target="_blank" rel="noreferrer" className="card group flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lift">
                   <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-soft ${s.color}`}><ExternalLink className="h-4.5 w-4.5" /></span>
@@ -56,7 +55,7 @@ function SearchInner({ q, phone }: { q: string; phone: boolean }) {
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
               <Radar className="h-5 w-5 shrink-0" />
-              <span className="min-w-0 flex-1">Want Vintify to keep checking eBay, Vinted and Depop for cheap “{q}” and alert you?{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
+              <span className="min-w-0 flex-1">Want Vintify to keep checking eBay and Vinted for cheap “{q}” and alert you?{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
               <Link href={`/deals?q=${encodeURIComponent(q)}`} className="btn-primary btn-sm">Watch this search</Link>
             </div>
           </section>}

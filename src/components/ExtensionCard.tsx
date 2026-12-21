@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { EXTENSION_ZIP } from "@/lib/extension-version";
 import { Check, Copy, Download, KeyRound, Loader2, Puzzle } from "lucide-react";
 
 export default function ExtensionCard({ appUrl }: { appUrl: string }) {
@@ -39,7 +40,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
             </p>
           </div>
         </div>
-        <a className="btn-ghost btn-sm shrink-0" href="/vintify-extension.zip" download><Download className="h-4 w-4" /> Download</a>
+        <a className="btn-ghost btn-sm shrink-0" href={EXTENSION_ZIP} download><Download className="h-4 w-4" /> Download</a>
       </div>
 
       <ol className="mt-4 list-decimal space-y-1 pl-9 text-sm text-zinc-600">

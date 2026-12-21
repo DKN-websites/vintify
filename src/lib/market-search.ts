@@ -19,6 +19,8 @@ import { buyerFee } from "./check";
  */
 
 export type MarketSite = "ebay" | "vinted" | "depop";
+/** Sites searched for deals. Depop is for selling only. */
+export const SEARCH_SITES: MarketSite[] = ["ebay", "vinted"];
 export const SITE_NAME: Record<MarketSite, string> = { ebay: "eBay", vinted: "Vinted", depop: "Depop" };
 
 export interface MarketResult {
@@ -277,12 +279,12 @@ export async function scoreVintedListings(query: string, listings: { id: string;
 }
 
 /**
- * Searches eBay, Vinted and Depop at the same time. A site that fails or times out is reported in
+ * Searches eBay (and Vinted, if the server is allowed to try) at the same time. A site that fails or times out is reported in
  * `sources` and simply has no results; it never fails the whole search.
  */
 export async function searchMarkets(query: string, opts: { maxPrice?: number | null; sites?: MarketSite[] } = {}): Promise<MarketSearch> {
   const q = query.trim().slice(0, 100);
-  const sites = (opts.sites ?? ["ebay", "vinted", "depop"]).filter((s) => s === "ebay" || vintedDepopEnabled());
+  const sites = (opts.sites ?? SEARCH_SITES).filter((s) => SEARCH_SITES.includes(s) && (s === "ebay" || vintedDepopEnabled()));
   const key = JSON.stringify([q.toLowerCase(), opts.maxPrice ?? null, sites]);
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.v;
@@ -307,7 +309,7 @@ export async function searchMarkets(query: string, opts: { maxPrice?: number | n
       sources.push({ ...base, ok: false, count: 0, error: msg });
     }
   });
-  if (!vintedDepopEnabled()) for (const site of ["vinted", "depop"] as const) sources.push({ site, ok: false, off: true, count: 0, searchUrl: searchUrl[site](q, opts.maxPrice) });
+  if (!vintedDepopEnabled()) sources.push({ site: "vinted", ok: false, off: true, count: 0, searchUrl: searchUrl.vinted(q, opts.maxPrice) });
 
   results.sort((a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score || a.price + a.shipping + a.buyer_fee - (b.price + b.shipping + b.buyer_fee));
   const v: MarketSearch = { query: q, results, sources, resale, demo: !ebayEnabled() };
