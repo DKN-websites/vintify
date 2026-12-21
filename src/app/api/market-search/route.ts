@@ -9,7 +9,7 @@ export const maxDuration = 30;
 const recent = new Map<string, number[]>();
 const PER_MINUTE = 12;
 
-/** Live search across eBay, Vinted and Depop for the Search page (works on phones, no extension needed). */
+/** Live search for the Search page. */
 export const GET = withUser(async (req: Request, _ctx, user) => {
   const p = new URL(req.url).searchParams;
   const q = (p.get("q") ?? "").trim().slice(0, 100);
@@ -25,12 +25,12 @@ export const GET = withUser(async (req: Request, _ctx, user) => {
   const maxPrice = max > 0 ? max : null;
   const found = await searchMarkets(q, { maxPrice, sites: sites.length ? sites : undefined });
 
-  // Vinted and Depop block server searches, so also show what this user's own browser extension
-  // already found on them for a matching search (saved to their Deals by auto-search or Score deals).
+  // Vinted blocks server searches, so also show what this user's own browser extension
+  // already found there for a matching search (saved to their Deals by auto-search or Score deals).
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const have = new Set(found.results.map((r) => r.id));
   const fromExt: MarketResult[] = listDeals("active")
-    .filter((d) => (d.source === "vinted" || d.source === "depop") && !have.has(d.external_id) && words.every((w) => d.title.toLowerCase().includes(w)) && (!maxPrice || d.price <= maxPrice))
+    .filter((d) => d.source === "vinted" && !have.has(d.external_id) && words.every((w) => d.title.toLowerCase().includes(w)) && (!maxPrice || d.price <= maxPrice))
     .slice(0, 40)
     .map((d) => {
       const raw = { title: d.title, brand: null, price: d.price, shipping: d.shipping, buyer_fee: 0 };

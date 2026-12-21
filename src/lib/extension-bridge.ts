@@ -24,12 +24,12 @@ function ask(type: "hello" | "enable" | "search", data: { q?: string; max?: numb
 /** Searches queue up in the extension, so allow for one already running. */
 export const searchVintedNow = (q: string, max: number | null) => ask("search", { q, max }, 70_000);
 
-/** "none" until the extension answers (not installed, or a version without instant search). */
+/** "missing": not installed, or a version older than 1.4 that can't answer. */
 export function useInstantSearch() {
-  const [status, setStatus] = useState<"none" | "off" | "on">("none");
+  const [status, setStatus] = useState<"checking" | "missing" | "off" | "on">("checking");
   useEffect(() => {
     let live = true;
-    const hello = () => ask("hello").then((r) => { if (live && r.ok) setStatus(r.enabled ? "on" : "off"); });
+    const hello = () => ask("hello", {}, 2500).then((r) => { if (live) setStatus((s) => (r.ok ? (r.enabled ? "on" : "off") : s === "checking" ? "missing" : s)); });
     const on = (e: MessageEvent) => { if (e.source === window && e.data?.from === "vintify-extension" && e.data.type === "ready") hello(); };
     window.addEventListener("message", on);
     hello();

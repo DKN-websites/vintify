@@ -41,7 +41,7 @@ async function showAuto() {
   const r = await chrome.runtime.sendMessage({ type: "autoStatus" });
   if (!r?.ok) return;
   const { settings: s, state: st, busy } = r;
-  $("autoOn").checked = s.enabled; $("autoVinted").checked = s.vinted; $("autoDepop").checked = s.depop;
+  $("autoOn").checked = s.enabled;
   const bits = [];
   if (busy || st.running) bits.push("Searching now…");
   else if (st.lastError) bits.push(`Last try: ${st.lastError}`);
@@ -52,10 +52,10 @@ async function showAuto() {
   $("runNow").disabled = !!(busy || st.running);
 }
 const saveAuto = async () => {
-  await chrome.runtime.sendMessage({ type: "autoSet", settings: { enabled: $("autoOn").checked, vinted: $("autoVinted").checked, depop: $("autoDepop").checked } });
+  await chrome.runtime.sendMessage({ type: "autoSet", settings: { enabled: $("autoOn").checked } });
   showAuto();
 };
-["autoOn", "autoVinted", "autoDepop"].forEach((id) => $(id).addEventListener("change", saveAuto));
+$("autoOn").addEventListener("change", saveAuto);
 $("runNow").addEventListener("click", async () => {
   const r = await chrome.runtime.sendMessage({ type: "autoRunNow" });
   if (!r?.ok) $("autoInfo").textContent = r?.error || "Couldn't start.";

@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshCw, ScanSearch, Shirt, Zap } from "lucide-react";
 import { REASON } from "./DealCard";
+import { EXTENSION_ZIP } from "@/lib/extension-version";
 import { searchVintedNow, useInstantSearch } from "@/lib/extension-bridge";
 import type { MarketResult, MarketSearch, MarketSite } from "@/lib/market-search";
 
@@ -19,6 +19,9 @@ const ago = (iso: string | null) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   return m < 60 ? `${Math.max(1, m)}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
+
+/** Sites you hunt for deals on. Depop is for selling only. */
+const SEARCHED: MarketSite[] = ["ebay", "vinted"];
 
 /**
  * Live results on one screen. The server searches eBay; Vinted is searched by the user's own
@@ -99,7 +102,7 @@ export function LiveResults({ q }: { q: string }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {(Object.keys(SITE) as MarketSite[]).map((s) => {
+        {SEARCHED.map((s) => {
           const st = data?.sources.find((x) => x.site === s);
           return (
             <button key={s} onClick={() => setShown((v) => ({ ...v, [s]: !v[s] }))} aria-pressed={shown[s]}
@@ -132,7 +135,20 @@ export function LiveResults({ q }: { q: string }) {
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
           <AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{vinted.error}</span>
         </div>
+      ) : vinted.results?.length === 0 ? (
+        <p className="text-xs text-zinc-500">Vinted opened, but there were no listings to read for this search.</p>
       ) : null)}
+      {instant.status === "missing" && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0" /> Vinted results are missing because this browser doesn&apos;t have the new Vintify extension</p>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs">
+            <li><a href={EXTENSION_ZIP} download className="font-semibold underline">Download the new extension</a> and unzip it (right-click, <b>Extract All</b>).</li>
+            <li>In Chrome, go to <b>chrome://extensions</b> and turn on <b>Developer mode</b>. If an old Vintify is there, press <b>Remove</b>.</li>
+            <li>Click <b>Load unpacked</b> and pick the folder you just unzipped.</li>
+            <li>Come back here and refresh this page. A <b>Turn on Vinted search</b> button will appear.</li>
+          </ol>
+        </div>
+      )}
       {instant.status === "off" && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
           <p className="min-w-0 flex-1 basis-64"><b>See Vinted results here too.</b> Your extension opens each search on Vinted in a background tab, reads the results and closes it. Vinted doesn&apos;t allow automated searching, and if you&apos;re signed in to Vinted in this browser that&apos;s the account it sees, so it&apos;s your choice. Switch it off any time in the extension.</p>
@@ -146,7 +162,6 @@ export function LiveResults({ q }: { q: string }) {
           <div className="rounded-2xl border border-zinc-200 bg-surface p-3 text-xs text-zinc-600">
             <p>
               {closed.map((s) => SITE[s.site].name).join(" and ")} {closed.length > 1 ? "don't" : "doesn't"} let other apps search {closed.length > 1 ? "them" : "it"}, so tap to search there.
-              {instant.status === "none" && <> On a computer, the <Link href="/extension" className="font-semibold text-brand-700 underline">latest Vintify extension</Link> can show Vinted results right here.</>}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {closed.map((s) => (

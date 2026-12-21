@@ -1,4 +1,5 @@
 import { Zap, Bot, Download, PencilLine, Radar, ScanSearch, RefreshCw, MonitorSmartphone, BellRing, Store } from "lucide-react";
+import { EXTENSION_ZIP } from "@/lib/extension-version";
 import ExtensionCard from "@/components/ExtensionCard";
 import { PageHeader } from "@/components/ui";
 
@@ -11,7 +12,7 @@ const FEATURES = [
   { icon: Radar, color: "from-amber-400 to-orange-500", title: "Score deals", body: "On search results, every listing on screen gets a profit score. Save the good ones to your Deals." },
   { icon: Store, color: "from-orange-400 to-amber-500", title: "Your listings in one place", body: "Open your own Vinted or Depop page and add it to Selling, so you see everything you have up on one screen." },
   { icon: RefreshCw, color: "from-sky-400 to-blue-500", title: "Sync sales", body: "On your sold page, it marks sold items in Vintify and tells you where to delist them." },
-  { icon: BellRing, color: "from-rose-400 to-pink-500", title: "Auto-search", body: "Switch it on and every 30 minutes it checks your saved deal searches on Vinted and Depop in a background tab, saves the good deals and alerts you." },
+  { icon: BellRing, color: "from-rose-400 to-pink-500", title: "Auto-search", body: "Switch it on and every 30 minutes it checks your saved deal searches on Vinted in a background tab, saves the good deals and alerts you." },
 ];
 
 export default function ExtensionPage() {
@@ -33,7 +34,7 @@ export default function ExtensionPage() {
         <h2 className="flex items-center gap-2 font-semibold text-ink"><Download className="h-5 w-5 text-brand-600" /> Install it in 2 minutes</h2>
         <ol className="mt-4 grid gap-3 md:grid-cols-2">
           {[
-            <>Click <a href="/vintify-extension.zip" download className="font-semibold text-brand-700 underline">Download the extension</a>.</>,
+            <>Click <a href={EXTENSION_ZIP} download className="font-semibold text-brand-700 underline">Download the extension</a>.</>,
             <>Find <b>vintify-extension.zip</b> in your Downloads. Right-click it and choose <b>Extract All</b> (Mac: double-click it).</>,
             <>In Chrome, go to <code className="rounded bg-zinc-100 px-1">chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</>,
             <>Click <b>Load unpacked</b> and choose the extracted <b>vintify-extension</b> folder. The window only shows folders, so it may look empty inside: just click <b>Select Folder</b>.</>,
