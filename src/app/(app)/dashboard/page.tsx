@@ -1,6 +1,6 @@
 import { pageUser, runAs } from "@/lib/auth";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Bell, Coins, PackageCheck, Plus, Radar, ScanSearch, Shirt, Tag } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bell, Coins, PackageCheck, Plus, Radar, ScanSearch, Shirt, Store, Tag } from "lucide-react";
 import { listItems } from "@/lib/items";
 import { listDeals, listWatches } from "@/lib/deals";
 import { listNotifications } from "@/lib/notify";
@@ -17,7 +17,7 @@ function DashboardInner() {
   const sold = items.filter((i) => i.status === "sold");
   const live = items.filter((i) => i.status === "listed");
   const value = unsold.reduce((s, i) => s + (i.pricing?.suggested_price ?? 0), 0);
-  const revenue = sold.reduce((s, i) => s + (i.pricing?.suggested_price ?? 0), 0);
+  const revenue = sold.reduce((s, i) => s + (i.sold_price ?? i.pricing?.suggested_price ?? 0), 0);
   const deals = listDeals("new").slice(0, 3);
   const activeDeals = listDeals("active");
   const potential = activeDeals.reduce((s, d) => s + d.est_profit, 0);
@@ -30,7 +30,7 @@ function DashboardInner() {
       <PageHeader
         title="Dashboard"
         subtitle={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
-        actions={<><Link href="/check" className="btn-ghost"><ScanSearch className="h-4 w-4 text-fuchsia-500" /> Fakeometer</Link><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link></>}
+        actions={<><Link href="/selling" className="btn-ghost"><Store className="h-4 w-4 text-orange-500" /> Selling</Link><Link href="/check" className="btn-ghost"><ScanSearch className="h-4 w-4 text-fuchsia-500" /> Fakeometer</Link><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link></>}
       />
 
       {toDelist.length > 0 && (
@@ -50,7 +50,7 @@ function DashboardInner() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Stock value" value={`£${value.toLocaleString()}`} hint={`${unsold.length} items at suggested prices`} icon={Coins} tone="brand" />
         <StatCard label="Live listings" value={String(live.length)} hint={`${items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0)} across all platforms`} icon={Tag} tone="sky" />
-        <StatCard label="Sold" value={`£${revenue.toLocaleString()}`} hint={`${sold.length} items`} icon={PackageCheck} tone="violet" />
+        <StatCard label="Sold" value={`£${Math.round(revenue).toLocaleString()}`} hint={`${sold.length} items`} icon={PackageCheck} tone="violet" />
         <StatCard label="Deal profit found" value={`£${Math.round(potential).toLocaleString()}`} hint={`${activeDeals.length} open deals · ${watches.length} searches`} icon={Radar} tone="amber" />
       </div>
 

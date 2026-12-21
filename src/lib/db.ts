@@ -220,6 +220,47 @@ function migrate(db: Database.Database) {
     `);
     db.pragma("user_version = 2");
   }).immediate();
+  // v3: selling dashboard. When and for how much things sold, listings read from the seller's own
+  // Vinted/Depop page, and phones/browsers that want push alerts.
+  db.transaction(() => {
+    const v = db.pragma("user_version", { simple: true }) as number;
+    if (v >= 3) return;
+    db.exec(`
+      ALTER TABLE items ADD COLUMN sold_at TEXT;
+      ALTER TABLE items ADD COLUMN sold_price REAL;
+      UPDATE items SET sold_at = (SELECT MAX(updated_at) FROM platform_listings WHERE item_id = items.id AND status = 'sold') WHERE status = 'sold';
+      CREATE TABLE IF NOT EXISTS page_listings (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        platform TEXT NOT NULL,                        -- vinted | depop
+        external_id TEXT NOT NULL,
+        item_id TEXT REFERENCES items(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        price REAL NOT NULL DEFAULT 0,
+        url TEXT NOT NULL,
+        image TEXT,
+        status TEXT NOT NULL DEFAULT 'live',           -- live | sold | gone | removed
+        ask INTEGER NOT NULL DEFAULT 0,                -- 1 = waiting for the seller to say if it sold
+        pos INTEGER NOT NULL DEFAULT 0,                -- place on the page when last read
+        listed_at TEXT,                                -- only known if it appeared after the first read
+        first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        sold_at TEXT,
+        UNIQUE (user_id, platform, external_id)
+      );
+      CREATE INDEX IF NOT EXISTS page_listings_user ON page_listings(user_id, status);
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(user_id);
+      CREATE TABLE IF NOT EXISTS app_keys (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `);
+    db.pragma("user_version = 3");
+  }).immediate();
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());

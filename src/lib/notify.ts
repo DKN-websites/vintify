@@ -1,15 +1,19 @@
 import { nanoid } from "nanoid";
 import { db } from "./db";
 import { uid } from "./context";
+import { pushLater } from "./push";
 
-export type NotificationType = "deal" | "delist" | "stale" | "reminder" | "system";
+export type NotificationType = "deal" | "sale" | "delist" | "stale" | "reminder" | "system";
 export interface Notification { id: string; type: NotificationType; title: string; body: string | null; href: string | null; created_at: string; read_at: string | null }
 
 /** Creates a notification. With a dedupe key, the same event is only ever notified once. */
 export function notify(type: NotificationType, title: string, body?: string, href?: string, dedupeKey?: string) {
-  db.prepare("INSERT OR IGNORE INTO notifications (id, user_id, type, title, body, href, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-    nanoid(10), uid(), type, title, body ?? null, href ?? null, dedupeKey ?? null
+  const id = nanoid(10);
+  const r = db.prepare("INSERT OR IGNORE INTO notifications (id, user_id, type, title, body, href, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    id, uid(), type, title, body ?? null, href ?? null, dedupeKey ?? null
   );
+  // Selling alerts also go to phones and browsers that asked for them. Deals stay in the app so they don't flood you.
+  if (r.changes && ["sale", "delist", "stale", "reminder"].includes(type)) pushLater(uid(), id, { title, body: body ?? "", href: href ?? "/notifications" });
 }
 
 export function listNotifications(limit = 100): Notification[] {

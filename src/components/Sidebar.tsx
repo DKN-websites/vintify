@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Puzzle, Radar, ScanSearch, Search, Settings, Shield, Shirt, X } from "lucide-react";
+import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Puzzle, Radar, ScanSearch, Search, Settings, Shield, Shirt, Store, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { SearchBar } from "./SearchBar";
@@ -11,6 +11,7 @@ import { SearchBar } from "./SearchBar";
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, color: "text-emerald-500" },
   { href: "/inventory", label: "Inventory", icon: Shirt, color: "text-sky-500" },
+  { href: "/selling", label: "Selling", icon: Store, color: "text-orange-500" },
   { href: "/deals", label: "Deal finder", icon: Radar, color: "text-amber-500" },
   { href: "/check", label: "Fakeometer", icon: ScanSearch, color: "text-fuchsia-500" },
   { href: "/extension", label: "Chrome extension", icon: Puzzle, color: "text-lime-500" },
@@ -87,7 +88,7 @@ export function Sidebar({ ai, ebay, account }: { ai: boolean; ebay: boolean; acc
             <span className="-mt-5 grid h-13 w-13 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-teal-600 text-white shadow-lift ring-4 ring-zinc-50"><Plus className="h-6 w-6" /></span>
             <span className="text-[11px] font-medium text-zinc-600">Add</span>
           </Link>
-          <Tab {...NAV[2]} label="Deals" on={active(NAV[2].href)} />
+          <Tab {...NAV[2]} on={active(NAV[2].href)} />
           <button type="button" onClick={() => setMore(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-zinc-600">
             <Menu className="h-5.5 w-5.5 text-zinc-500" />More
           </button>

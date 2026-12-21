@@ -63,3 +63,18 @@ $("runNow").addEventListener("click", async () => {
 });
 showAuto();
 setInterval(showAuto, 5000);
+
+// ---------- watch my pages ----------
+async function showWatch(r) {
+  r = r || (await chrome.runtime.sendMessage({ type: "watchStatus" }));
+  if (!r) return;
+  if (!r.ok) { $("watchOn").checked = false; $("watchInfo").textContent = r.error; return; }
+  $("watchOn").checked = r.on;
+  const sites = r.sites.map((s) => (s === "vinted" ? "Vinted" : "Depop")).join(" and ");
+  $("watchInfo").textContent = [
+    r.state.error || (r.state.lastRun ? `Last checked ${ago(r.state.lastRun)}.` : ""),
+    r.on ? `On for ${sites}, while Chrome is open.` : sites ? "Off." : "Off. Add your page first: open it and click the green Vintify button.",
+  ].filter(Boolean).join(" ");
+}
+$("watchOn").addEventListener("change", async () => showWatch(await chrome.runtime.sendMessage({ type: "watchSet", on: $("watchOn").checked })));
+showWatch();

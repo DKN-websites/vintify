@@ -20,6 +20,8 @@ export interface Item {
   created_at: string;
   status: "draft" | "ready" | "listed" | "sold";
   sold_platform: Platform | null;
+  sold_at: string | null;
+  sold_price: number | null;
   attributes: ItemAttributes | null;
   pricing: PricingResult | null;
   listings: ListingDraft[] | null;
@@ -28,7 +30,7 @@ export interface Item {
   platform_listings: PlatformListing[];
 }
 
-type Row = { id: string; created_at: string; status: Item["status"]; sold_platform: Platform | null; attributes: string | null; pricing: string | null; listings: string | null; notes: string | null };
+type Row = { id: string; created_at: string; status: Item["status"]; sold_platform: Platform | null; sold_at: string | null; sold_price: number | null; attributes: string | null; pricing: string | null; listings: string | null; notes: string | null };
 const parse = <T,>(s: string | null): T | null => (s ? (JSON.parse(s) as T) : null);
 
 function hydrate(r: Row): Item {
@@ -123,7 +125,7 @@ export function photoPaths(item: Item, which: "original" | "enhanced") {
  * flags every other live listing as needs_delist so it can't be sold twice.
  */
 export const setPlatformStatus = db.transaction(
-  (id: string, platform: Platform, action: "listed" | "sold" | "delisted", url?: string | null, externalId?: string | null) => {
+  (id: string, platform: Platform, action: "listed" | "sold" | "delisted", url?: string | null, externalId?: string | null, soldPrice?: number | null) => {
     const item = getItem(id);
     if (!item) throw new Error("Item not found");
     if (action === "listed" && item.status === "sold") throw new Error(`Already sold on ${item.sold_platform}. Don't list it again.`);
@@ -140,7 +142,8 @@ export const setPlatformStatus = db.transaction(
     }
 
     if (action === "sold") {
-      db.prepare("UPDATE items SET status = 'sold', sold_platform = ? WHERE id = ?").run(platform, id);
+      db.prepare("UPDATE items SET status = 'sold', sold_platform = ?, sold_at = datetime('now'), sold_price = ? WHERE id = ?")
+        .run(platform, soldPrice ?? item.listings?.find((l) => l.platform === platform)?.price ?? item.pricing?.suggested_price ?? null, id);
       db.prepare("UPDATE platform_listings SET status = 'needs_delist', updated_at = datetime('now') WHERE item_id = ? AND platform != ? AND status = 'live'").run(id, platform);
       const others = (db.prepare("SELECT platform FROM platform_listings WHERE item_id = ? AND status = 'needs_delist'").all(id) as { platform: string }[]).map((r) => r.platform);
       const name = item.attributes ? `${item.attributes.brand} ${item.attributes.item_type}` : "An item";

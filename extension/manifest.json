@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Vintify",
-  "version": "1.4.0",
-  "description": "Fill Vinted and Depop listings from Vintify, check listings with the Fakeometer, score deals on the page you're viewing, read the views on your own listings, sync sales, and (if you switch them on) search Vinted from Vintify's Search page and auto-search your saved searches.",
+  "version": "1.5.0",
+  "description": "Fill Vinted and Depop listings from Vintify, check listings with the Fakeometer, score deals on the page you're viewing, read the views on your own listings, show your own listings on Vintify's Selling page, sync sales, and (if you switch them on) watch your own pages for sales, search Vinted from Vintify's Search page and auto-search your saved searches.",
   "icons": {
     "16": "icons/16.png",
     "48": "icons/48.png",

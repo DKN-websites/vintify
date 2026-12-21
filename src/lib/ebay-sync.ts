@@ -23,8 +23,8 @@ export async function syncEbaySales() {
     if (!row) continue;
     const item = getItem(row.id);
     if (!item || item.status === "sold") continue;
-    setPlatformStatus(item.id, "ebay", "sold");
-    notify("delist", `Sold on eBay: ${l.title.slice(0, 60)}`, `£${l.total}${l.buyer ? ` to ${l.buyer}` : ""}. Any Vinted or Depop listings for it are flagged to remove now.`, `/items/${item.id}`, `ebaysale:${l.orderId}:${l.legacyItemId}`);
+    setPlatformStatus(item.id, "ebay", "sold", null, null, Number(l.total) || null);
+    notify("sale", `Sold on eBay: ${l.title.slice(0, 60)}`, `£${l.total}${l.buyer ? ` to ${l.buyer}` : ""}. Any Vinted or Depop listings for it are flagged to remove now.`, `/items/${item.id}`, `ebaysale:${l.orderId}:${l.legacyItemId}`);
     n++;
   }
   setSetting("ebay_sales_since", new Date(Date.parse(started) - 10 * 60_000).toISOString());
