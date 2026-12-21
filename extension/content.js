@@ -1,9 +1,11 @@
 // Vintify content script for Vinted and Depop.
 //
 // Rules it follows (so your accounts stay safe):
-//  - Does nothing until you click the Vintify button, except auto-search if you switch it on.
+//  - Does nothing until you click the Vintify button, except auto-search and instant search if you switch them on.
 //  - Auto-search (off by default): the extension opens one of your saved searches in a background
 //    tab, this script scrolls it slowly like a person, reads the listings on screen and the tab closes.
+//  - Instant search (off by default): when you search on Vintify, the extension opens that search
+//    in a background tab, this script reads the first page of results and the tab closes.
 //  - Never makes extra requests to Vinted or Depop beyond the page itself.
 //  - Never presses "Upload" / "Post" for you: you check the form and post it yourself.
 
@@ -272,10 +274,12 @@
     const m = text.match(PRICE);
     const img = card.querySelector("img");
     const alt = img?.alt || "";
-    let title = a.getAttribute("title") || "";
-    let brand = (alt.match(/brand:\s*([^,]+)/i) || [])[1] || "";
-    const size = (alt.match(/size:\s*([^,]+)/i) || [])[1] || "";
-    if (!title && alt) title = alt.split(/,\s*(brand|condition|size):/i)[0];
+    // Vinted puts everything in one label: "Jacket, brand: Carhartt, condition: Good, size: L, £12".
+    const label = a.getAttribute("title") || alt;
+    const part = (name) => ((`${label}\n${alt}`).match(new RegExp(`${name}:\\s*([^,\\n]+)`, "i")) || [])[1] || "";
+    let title = label.split(/,\s*(?:brand|condition|size):/i)[0];
+    let brand = part("brand");
+    const size = part("size");
     const own = (a.innerText || "").replace(PRICE_ALL, " ").trim();
     if (!title && own.length > 3) title = own.split("\n").sort((x, y) => y.length - x.length)[0];
     if (!title) title = text.split("\n").map((s) => s.replace(PRICE_ALL, " ").trim()).filter((s) => s.length > 3).sort((x, y) => y.length - x.length)[0] || "";
@@ -548,9 +552,26 @@
     window.scrollTo({ top: 0 });
     return { ok: true, platform: PLATFORM, listings };
   }
+  // Instant search: no scrolling, just the first page of results as soon as it has settled.
+  async function quickRead() {
+    const read = () => itemAnchors().map(([href, a]) => readCard(href, a).listing).filter((l) => l.price > 0 && l.title);
+    let last = -1;
+    for (const end = Date.now() + 10000; Date.now() < end; ) {
+      const n = itemAnchors().length;
+      if (n && n === last) return { ok: true, listings: read().slice(0, 60) };
+      last = n;
+      if (!n && document.readyState === "complete" && askedForCheck()) return { ok: false, blocked: true };
+      await pause(500, 700);
+    }
+    return askedForCheck() ? { ok: false, blocked: true } : { ok: true, listings: read().slice(0, 60) };
+  }
+  const askedForCheck = () => !!document.querySelector('iframe[src*="captcha"], iframe[src*="challenge"]')
+    || /captcha|verify (that )?you are (a )?human|are you a (robot|human)|access denied|unusual (traffic|activity)|just a moment/i.test(`${document.title} ${(document.body?.innerText || "").slice(0, 2000)}`);
+
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-    if (msg?.type !== "autoread") return false;
-    autoRead().then(reply, (e) => reply({ ok: false, error: String(e) }));
+    const job = { autoread: autoRead, quickread: quickRead }[msg?.type];
+    if (!job) return false;
+    job().then(reply, (e) => reply({ ok: false, error: String(e) }));
     return true;
   });
 })();

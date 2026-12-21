@@ -1,10 +1,11 @@
-import { Bot, Download, PencilLine, Radar, ScanSearch, RefreshCw, MonitorSmartphone, BellRing } from "lucide-react";
+import { Zap, Bot, Download, PencilLine, Radar, ScanSearch, RefreshCw, MonitorSmartphone, BellRing } from "lucide-react";
 import ExtensionCard from "@/components/ExtensionCard";
 import { PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Chrome extension" };
 
 const FEATURES = [
+  { icon: Zap, color: "from-teal-400 to-cyan-500", title: "Instant Vinted search", body: "Search on Vintify and the extension looks on Vinted too, so the results appear on your Vintify page. Off until you switch it on." },
   { icon: PencilLine, color: "from-emerald-400 to-teal-500", title: "Fill sell forms", body: "On the Vinted or Depop sell page, pick an item and it fills the photos, title, description and price. You press Post." },
   { icon: ScanSearch, color: "from-violet-400 to-fuchsia-500", title: "Fakeometer on any listing", body: "Open a Vinted or Depop listing and click Check this listing to see the fake risk and whether it's worth buying." },
   { icon: Radar, color: "from-amber-400 to-orange-500", title: "Score deals", body: "On search results, every listing on screen gets a profit score. Save the good ones to your Deals." },
@@ -15,9 +16,9 @@ const FEATURES = [
 export default function ExtensionPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus auto-search if you switch it on." />
+      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus instant search and auto-search if you switch them on." />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {FEATURES.map(({ icon: Icon, color, title, body }) => (
           <div key={title} className="card p-5">
             <span className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br text-white shadow-soft ${color}`}><Icon className="h-5 w-5" /></span>
@@ -49,7 +50,7 @@ export default function ExtensionPage() {
 
       <ExtensionCard appUrl={process.env.APP_URL ?? ""} />
 
-      <p className="flex items-center gap-2 text-xs text-zinc-500"><Bot className="h-4 w-4" /> The extension never presses Post for you. Auto-search is off until you switch it on in the extension: it then opens one saved search at a time in a background tab of your browser, slowly, and closes it. Vinted and Depop don&apos;t allow automated browsing, so use it at your own risk.</p>
+      <p className="flex items-center gap-2 text-xs text-zinc-500"><Bot className="h-4 w-4" /> The extension never presses Post for you. Instant search and auto-search are off until you switch them on: they open one search at a time in a background tab of your browser, read it and close it. Vinted and Depop don&apos;t allow automated browsing, so use it at your own risk.</p>
     </div>
   );
 }

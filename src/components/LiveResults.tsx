@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshCw, ScanSearch, Shirt } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshCw, ScanSearch, Shirt, Zap } from "lucide-react";
 import { REASON } from "./DealCard";
+import { searchVintedNow, useInstantSearch } from "@/lib/extension-bridge";
 import type { MarketResult, MarketSearch, MarketSite } from "@/lib/market-search";
 
 const SITE: Record<MarketSite, { name: string; cls: string }> = {
@@ -18,7 +20,10 @@ const ago = (iso: string | null) => {
   return m < 60 ? `${Math.max(1, m)}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 
-/** Live results from eBay, Vinted and Depop on one screen, searched by the server so it works on phones. */
+/**
+ * Live results on one screen. The server searches eBay; Vinted is searched by the user's own
+ * extension, if they have it and switched instant search on.
+ */
 export function LiveResults({ q }: { q: string }) {
   const [data, setData] = useState<MarketSearch | null>(null);
   const [error, setError] = useState("");
@@ -27,6 +32,8 @@ export function LiveResults({ q }: { q: string }) {
   const [shown, setShown] = useState<Record<MarketSite, boolean>>({ ebay: true, vinted: true, depop: true });
   const [sort, setSort] = useState<Sort>("score");
   const [n, setN] = useState(0);
+  const instant = useInstantSearch();
+  const [vinted, setVinted] = useState<{ busy: boolean; results: MarketResult[] | null; error: string }>({ busy: false, results: null, error: "" });
 
   useEffect(() => {
     let live = true;
@@ -43,12 +50,40 @@ export function LiveResults({ q }: { q: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, n]);
 
+  useEffect(() => {
+    if (instant.status !== "on") return;
+    let live = true;
+    const price = Number(max) > 0 ? Number(max) : null;
+    setVinted({ busy: true, results: null, error: "" });
+    (async () => {
+      const found = await searchVintedNow(q, price);
+      if (!found.ok) throw new Error(found.error);
+      const r = await fetch("/api/market-search/vinted", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, max: price, listings: found.listings ?? [] }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      return j.results as MarketResult[];
+    })().then(
+      (results) => live && setVinted({ busy: false, results, error: "" }),
+      (e) => live && setVinted({ busy: false, results: null, error: e?.message || "Couldn't search Vinted right now." }),
+    );
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, n, instant.status]);
+
+  // Fresh Vinted results replace the same listings found earlier.
+  const all = useMemo(() => {
+    const fresh = vinted.results ?? [];
+    const ids = new Set(fresh.map((r) => r.id));
+    return [...fresh, ...(data?.results ?? []).filter((r) => !ids.has(r.id))]
+      .sort((a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score);
+  }, [data, vinted.results]);
+
   const results = useMemo(() => {
-    const list = (data?.results ?? []).filter((r) => shown[r.site]);
+    const list = all.filter((r) => shown[r.site]);
     if (sort === "price") return [...list].sort((a, b) => cost(a) - cost(b));
     if (sort === "new") return [...list].sort((a, b) => Date.parse(b.listed_at ?? "0") - Date.parse(a.listed_at ?? "0"));
     return list;
-  }, [data, shown, sort]);
+  }, [all, shown, sort]);
 
   return (
     <section className="space-y-3">
@@ -60,7 +95,7 @@ export function LiveResults({ q }: { q: string }) {
             {data?.resale.value ? <> (about <b>£{data.resale.value.toFixed(0)}</b>)</> : null}.
           </p>
         </div>
-        <button onClick={() => setN((x) => x + 1)} disabled={loading} className="btn-ghost btn-sm"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
+        <button onClick={() => setN((x) => x + 1)} disabled={loading || vinted.busy} className="btn-ghost btn-sm"><RefreshCw className={`h-3.5 w-3.5 ${loading || vinted.busy ? "animate-spin" : ""}`} /> Refresh</button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -69,7 +104,7 @@ export function LiveResults({ q }: { q: string }) {
           return (
             <button key={s} onClick={() => setShown((v) => ({ ...v, [s]: !v[s] }))} aria-pressed={shown[s]}
               className={`badge h-8 gap-1.5 px-3 text-xs ${shown[s] ? SITE[s].cls : "bg-zinc-100 text-zinc-500 line-through"}`}>
-              {SITE[s].name}{st ? (st.ok || st.count ? ` · ${st.count}` : s === "ebay" ? " · !" : "") : ""}
+              {SITE[s].name}{s === "vinted" && vinted.results ? ` · ${all.filter((r) => r.site === "vinted").length}` : st ? (st.ok || st.count ? ` · ${st.count}` : s === "ebay" ? " · !" : "") : ""}
             </button>
           );
         })}
@@ -89,12 +124,30 @@ export function LiveResults({ q }: { q: string }) {
           <a href={s.searchUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Open eBay</a>
         </div>
       ))}
+      {instant.status === "on" && (vinted.busy ? (
+        <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Searching Vinted in your browser. A tab opens for a few seconds, then closes itself.
+        </div>
+      ) : vinted.error ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{vinted.error}</span>
+        </div>
+      ) : null)}
+      {instant.status === "off" && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
+          <p className="min-w-0 flex-1 basis-64"><b>See Vinted results here too.</b> Your extension opens each search on Vinted in a background tab, reads the results and closes it. Vinted doesn&apos;t allow automated searching, and if you&apos;re signed in to Vinted in this browser that&apos;s the account it sees, so it&apos;s your choice. Switch it off any time in the extension.</p>
+          <button onClick={instant.enable} className="btn-primary btn-sm"><Zap className="h-3.5 w-3.5" /> Turn on Vinted search</button>
+        </div>
+      )}
       {(() => {
-        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay") ?? [];
+        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay" && !(s.site === "vinted" && (vinted.busy || vinted.results))) ?? [];
         if (!closed.length) return null;
         return (
           <div className="rounded-2xl border border-zinc-200 bg-surface p-3 text-xs text-zinc-600">
-            <p>{closed.map((s) => SITE[s.site].name).join(" and ")} don&apos;t let other apps search them, so tap to search there. Your Vintify extension&apos;s finds from your computer show up here too.</p>
+            <p>
+              {closed.map((s) => SITE[s.site].name).join(" and ")} {closed.length > 1 ? "don't" : "doesn't"} let other apps search {closed.length > 1 ? "them" : "it"}, so tap to search there.
+              {instant.status === "none" && <> On a computer, the <Link href="/extension" className="font-semibold text-brand-700 underline">latest Vintify extension</Link> can show Vinted results right here.</>}
+            </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {closed.map((s) => (
                 <a key={s.site} href={s.searchUrl} target="_blank" rel="noreferrer" className={`btn-sm inline-flex items-center gap-1.5 rounded-xl px-3 font-semibold ${SITE[s.site].cls}`}>
@@ -107,13 +160,13 @@ export function LiveResults({ q }: { q: string }) {
       })()}
       {data?.demo && <p className="text-xs text-zinc-500">Sample eBay results: add the eBay keys for live ones.</p>}
 
-      {loading && !data ? (
-        <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Searching eBay, Vinted and Depop…</div>
-      ) : error ? (
+      {loading && !data && !results.length ? (
+        <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Searching…</div>
+      ) : error && !results.length ? (
         <div className="card p-5 text-sm text-red-600">{error}</div>
       ) : results.length ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{results.map((r) => <ResultCard key={r.id} r={r} />)}</div>
-      ) : data ? (
+      ) : data && !vinted.busy ? (
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Shirt className="h-4 w-4" /> No live listings found for “{q}”. Try fewer words.</div>
       ) : null}
     </section>

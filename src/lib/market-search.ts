@@ -12,7 +12,8 @@ import { buyerFee } from "./check";
  *    failure here is normal: that site is reported as unavailable and the others still show.
  *    They block server searches (403), so this is OFF unless SEARCH_VINTED_DEPOP=on. When off, the
  *    Search page shows "Search on Vinted / Depop" buttons instead, plus anything the user's own
- *    browser extension has already found for that search.
+ *    browser extension has already found for that search. On a computer the extension can also run
+ *    the search on Vinted there and then ("instant search", see extension-bridge.ts).
  *
  * Only the searched-for query is fetched (one results page per site): nothing is crawled.
  */
@@ -251,6 +252,30 @@ export function scoreResult(r: Raw, resale: number, query: string): MarketResult
 const cache = new Map<string, { at: number; v: MarketSearch }>();
 const CACHE_MS = 5 * 60_000;
 
+/** What a search resells for. Shared for a few minutes, so live results and the extension's agree. */
+type Resale = { value: number; count: number };
+const resaleCache = new Map<string, { at: number; v: Promise<Resale> }>();
+function resaleFor(q: string): Promise<Resale> {
+  if (!ebayEnabled()) return Promise.resolve({ value: demoAllowed() ? 30 + (q.length % 5) * 7 : 0, count: 0 });
+  const key = q.toLowerCase();
+  const hit = resaleCache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.v;
+  const v = estimateResale(q).catch(() => { resaleCache.delete(key); return { value: 0, count: 0 }; });
+  resaleCache.set(key, { at: Date.now(), v });
+  if (resaleCache.size > 200) resaleCache.delete(resaleCache.keys().next().value!);
+  return v;
+}
+
+/** Scores Vinted listings the user's own extension just read for this search ("instant search"). */
+export async function scoreVintedListings(query: string, listings: { id: string; title: string; price: number; url: string; image?: string | null; brand?: string | null; size?: string | null }[], maxPrice?: number | null): Promise<MarketResult[]> {
+  const q = query.trim().slice(0, 100);
+  const resale = await resaleFor(q);
+  return listings.filter((l) => l.price > 0 && (!maxPrice || l.price <= maxPrice)).map((l) => scoreResult({
+    site: "vinted", id: `vinted:${l.id}`, title: l.title.trim().slice(0, 200), price: l.price, shipping: 0, buyer_fee: +buyerFee(l.price, "vinted").toFixed(2), currency: "GBP",
+    url: l.url, image: httpsUrl(l.image), brand: l.brand ?? null, size: l.size ?? null, listed_at: null,
+  }, resale.value, q));
+}
+
 /**
  * Searches eBay, Vinted and Depop at the same time. A site that fails or times out is reported in
  * `sources` and simply has no results; it never fails the whole search.
@@ -264,7 +289,7 @@ export async function searchMarkets(query: string, opts: { maxPrice?: number | n
 
   const [settled, resale] = await Promise.all([
     Promise.allSettled(sites.map((s) => SEARCHERS[s](q, opts.maxPrice))),
-    ebayEnabled() ? estimateResale(q).catch(() => ({ value: 0, count: 0 })) : Promise.resolve(demoAllowed() ? { value: 30 + (q.length % 5) * 7, count: 0 } : { value: 0, count: 0 }),
+    resaleFor(q),
   ]);
 
   const sources: SourceStatus[] = [];

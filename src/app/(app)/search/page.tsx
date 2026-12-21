@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ExternalLink, Radar, Search, Shirt } from "lucide-react";
 import { pageUser, runAs } from "@/lib/auth";
+import { liveSearchHidden } from "@/lib/phone";
 import { listItems } from "@/lib/items";
 import { listDeals } from "@/lib/deals";
 import { ebayEnabled } from "@/lib/pricing";
@@ -24,7 +25,7 @@ const SITES = [
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (hay: string, q: string) => { const h = hay.toLowerCase(); return words(q).every((w) => h.includes(w)); };
 
-function SearchInner({ q }: { q: string }) {
+function SearchInner({ q, phone }: { q: string; phone: boolean }) {
   const items = q ? listItems().filter((i) => {
     const a = i.attributes;
     const text = [a?.brand, a?.model_name, a?.item_type, a?.colour, a?.size, a?.material, a?.era, a?.category, ...(a?.style_keywords ?? []), ...(i.listings ?? []).map((l) => `${l.title} ${l.description}`)].join(" ");
@@ -34,16 +35,16 @@ function SearchInner({ q }: { q: string }) {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Search" subtitle="Search eBay, Vinted and Depop in one go, plus your own items and deals." />
-      <Suspense><SearchBar big autoFocus={!q} className="max-w-2xl" /></Suspense>
+      <PageHeader title={phone ? "Search your items" : "Search"} subtitle={phone ? "Find something in your stock. To search eBay and Vinted for deals, open Vintify on a computer." : "Search the marketplaces in one go, plus your own items and deals."} />
+      <Suspense><SearchBar big autoFocus={!q} className="max-w-2xl" placeholder={phone ? "Search your items" : undefined} /></Suspense>
 
       {!q ? (
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Search className="h-4 w-4" /> Type a brand, item or style, like “Ralph Lauren knit” or “Nike tech fleece”.</div>
       ) : (
         <>
-          <LiveResults key={q} q={q} />
+          {!phone && <LiveResults key={q} q={q} />}
 
-          <section className="space-y-3">
+          {!phone && <section className="space-y-3">
             <h2 className="text-lg font-semibold">Open the sites yourself</h2>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {SITES.map((s) => (
@@ -58,7 +59,7 @@ function SearchInner({ q }: { q: string }) {
               <span className="min-w-0 flex-1">Want Vintify to keep checking eBay, Vinted and Depop for cheap “{q}” and alert you?{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
               <Link href={`/deals?q=${encodeURIComponent(q)}`} className="btn-primary btn-sm">Watch this search</Link>
             </div>
-          </section>
+          </section>}
 
           <section className="space-y-3">
             <h2 className="text-lg font-semibold">Your items <span className="text-sm font-normal text-zinc-500">· {items.length}</span></h2>
@@ -82,5 +83,6 @@ function SearchInner({ q }: { q: string }) {
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { user } = await pageUser();
   const q = ((await searchParams).q ?? "").trim().slice(0, 100);
-  return runAs(user, () => SearchInner({ q }));
+  const phone = await liveSearchHidden();
+  return runAs(user, () => SearchInner({ q, phone }));
 }
