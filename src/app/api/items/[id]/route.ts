@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = withUser(async (_: Request, { params }: Ctx) => {
   const item = getItem((await params).id);
-  return item ? NextResponse.json(item) : NextResponse.json({ error: "Not found" }, { status: 404 });
+  return item ? NextResponse.json(item) : NextResponse.json({ error: "We couldn't find that. It may have been deleted. Refresh the page." }, { status: 404 });
 });
 
 export const PATCH = withUser(async (req: Request, { params }: Ctx) => {

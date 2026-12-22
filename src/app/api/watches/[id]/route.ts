@@ -16,7 +16,7 @@ export const DELETE = withUser(async (_: Request, { params }: Ctx) => {
 /** Scan this watch now. */
 export const POST = withUser(async (_: Request, { params }: Ctx, _user, plan) => {
   const w = db.prepare("SELECT * FROM watches WHERE id = ? AND user_id = ?").get((await params).id, uid()) as Watch | undefined;
-  if (!w) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!w) return NextResponse.json({ error: "We couldn't find that. It may have been deleted. Refresh the page." }, { status: 404 });
   const refused = spendSearch(plan, w.query);
   if (refused) return refused;
   try {

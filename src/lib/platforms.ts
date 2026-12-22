@@ -28,8 +28,9 @@ export const PLATFORM_RULES: Record<Platform, PlatformRules> = {
     sellUrl: "https://www.ebay.co.uk/sl/sell",
     searchUrl: (q) => `https://www.ebay.co.uk/sch/i.html?_nkw=${encodeURIComponent(q)}&LH_Sold=1&LH_Complete=1`,
     automation: "official_api",
-    feeEstimate: () => 0,
-    feeNote: "UK private sellers currently pay no final value fee on most clothing. Business sellers pay category fees.",
+    // Business seller, clothing, no Shop (ebay.co.uk help id=4809, checked 22 Dec 2026): 11.9% + 0.35% + 30p or 40p an order, plus VAT.
+    feeEstimate: (p) => +((p * 0.1225 + (p <= 10 ? 0.3 : 0.4)) * 1.2).toFixed(2),
+    feeNote: "eBay charges business sellers about 15% plus up to 48p an order on clothes, VAT included. Private sellers of their own things usually pay nothing.",
   },
   vinted: {
     name: "Vinted",
@@ -53,6 +54,6 @@ export const PLATFORM_RULES: Record<Platform, PlatformRules> = {
     searchUrl: (q) => `https://www.depop.com/search/?q=${encodeURIComponent(q)}`,
     automation: "manual_assist",
     feeEstimate: (p) => +(p * 0.033 + 0.2).toFixed(2),
-    feeNote: "UK: no selling fee, but payment processing is roughly 3.3% + 20p.",
+    feeNote: "Depop has no selling fee in the UK, but taking the payment costs about 3.3% plus 20p.",
   },
 };

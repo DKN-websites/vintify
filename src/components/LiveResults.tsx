@@ -99,7 +99,7 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
         <div>
           <h2 className="text-lg font-semibold">Live listings</h2>
           <p className="text-xs text-zinc-500">
-            Best first. Worth it is out of 10, profit is after fees and postage, compared with what “{q}” resells for
+            Best first. “Worth it” is a score out of 10. Profit is what you might make reselling on Vinted or Depop, after postage and costs, based on what “{q}” sells for
             {data?.resale.value ? <> (about <b>£{data.resale.value.toFixed(0)}</b>)</> : null}.
           </p>
         </div>
@@ -183,7 +183,7 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
           </div>
         );
       })()}
-      {data?.demo && <p className="text-xs text-zinc-500">Sample eBay results: add the eBay keys for live ones.</p>}
+      {data?.demo && <p className="text-xs text-zinc-500">These are example results, not real listings.</p>}
 
       {loading && !data && !results.length ? (
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Searching…</div>

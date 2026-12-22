@@ -123,14 +123,14 @@ export default function SellingView({ board: b }: { board: Board }) {
         {rows.length ? (
           <div className="card divide-y divide-zinc-200">{rows.map((r) => <Row key={r.key} r={r} act={act} busy={working} />)}</div>
         ) : (
-          <EmptyState icon={Shirt} title={filter === "all" ? "Nothing up for sale yet" : `Nothing on ${name(filter)} yet`} body="Post an item and mark it listed, or add your Vinted or Depop page below." action={<Link href="/inventory?status=ready" className="btn-primary">See items ready to post</Link>} />
+          <EmptyState icon={Shirt} title={filter === "all" ? "Nothing up for sale yet" : `Nothing on ${name(filter)} yet`} body="Open an item and follow the steps to post it. Already selling on Vinted or Depop? Add your page below." action={<Link href="/inventory?status=ready" className="btn-primary">See items ready to post</Link>} />
         )}
       </section>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink">Where this comes from</h2>
         <ul className="grid gap-x-8 gap-y-5 text-sm md:grid-cols-3">
-          <li><Site p="ebay" /><p className="mt-1.5 leading-relaxed text-zinc-600">{b.ebay === "on" ? "Connected. Vintify checks for sales about every 15 minutes." : b.ebay === "off" ? <>Not connected. <Link className="font-medium text-brand-700 underline" href="/settings">Connect eBay</Link> and Vintify spots sales by itself.</> : "eBay selling isn't switched on yet, so mark eBay sales yourself."}</p></li>
+          <li><Site p="ebay" /><p className="mt-1.5 leading-relaxed text-zinc-600">{b.ebay === "on" ? "Connected. Vintify checks for sales about every 15 minutes." : b.ebay === "off" ? <>Not connected. <Link className="font-medium text-brand-700 underline" href="/settings">Connect eBay</Link> with a business account and Vintify spots sales by itself. Otherwise, mark eBay sales yourself.</> : "eBay selling isn't switched on yet, so mark eBay sales yourself."}</p></li>
           {(["vinted", "depop"] as const).map((p) => (
             <li key={p}><Site p={p} /><p className="mt-1.5 leading-relaxed text-zinc-600">{b.pages[p] ? `Your page was last read ${new Date(b.pages[p]!).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : <>On a computer, open your own {name(p)} page, click the green Vintify button and choose <b>Add my page to Selling</b>. <Link className="font-medium text-brand-700 underline" href="/extension">Get the extension</Link></>}</p></li>
           ))}

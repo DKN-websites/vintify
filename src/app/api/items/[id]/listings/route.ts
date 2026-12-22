@@ -13,7 +13,7 @@ export const POST = withUser(async (req: Request, { params }: { params: Promise<
   const refused = needsPro(plan, "Writing listings");
   if (refused) return refused;
   const item = getItem((await params).id);
-  if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
+  if (!item?.attributes) return NextResponse.json({ error: "Fill in the item details first, then try again." }, { status: 400 });
   const body = await req.json().catch(() => ({}));
   const platforms = (Array.isArray(body.platforms) ? body.platforms : PLATFORMS).filter((p: string): p is Platform =>
     (PLATFORMS as readonly string[]).includes(p)

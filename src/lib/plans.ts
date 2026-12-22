@@ -43,7 +43,7 @@ export const PRO: Plan = {
     "20 Fakeometer checks a week",
     "Unlimited searches",
     "20 saved searches, checked every 30 minutes, with deal alerts",
-    "One-click eBay posting, and form filling for Vinted and Depop",
+    "Form filling for Vinted and Depop on a computer, and posting to eBay business accounts",
     "Warnings so you never sell the same item twice",
   ],
 };

@@ -7,5 +7,5 @@ export const metadata = { title: "Settings" };
 
 export default async function Settings() {
   const { user, plan } = await pageUser();
-  return <SettingsView ai={aiEnabled()} ebayKeys={ebayEnabled()} email={user.email} planName={user.is_admin ? "Owner (Pro, free)" : plan.name} admin={!!user.is_admin} appUrl={process.env.APP_URL ?? ""} />;
+  return <SettingsView ai={aiEnabled()} ebayKeys={ebayEnabled()} email={user.email} planName={user.is_admin ? "Owner (Pro, free)" : plan.name} canPost={plan.items > 0} admin={!!user.is_admin} appUrl={process.env.APP_URL ?? ""} />;
 }

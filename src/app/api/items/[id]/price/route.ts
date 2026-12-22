@@ -10,7 +10,7 @@ export const POST = withUser(async (_: Request, { params }: { params: Promise<{ 
   const refused = needsPro(plan, "Pricing an item");
   if (refused) return refused;
   const item = getItem((await params).id);
-  if (!item?.attributes) return NextResponse.json({ error: "Identify the item first." }, { status: 400 });
+  if (!item?.attributes) return NextResponse.json({ error: "Fill in the item details first, then try again." }, { status: 400 });
   try {
     const pricing = await priceItem(item.attributes);
     return NextResponse.json(updateItem(item.id, { pricing }));

@@ -33,7 +33,7 @@ export default function NotificationsView({ initial }: { initial: Notification[]
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Notifications" subtitle="New deals, sales that need delisting elsewhere, and listings due a refresh." actions={unread > 0 && <button onClick={readAll} className="btn-ghost"><CheckCheck className="h-4 w-4" /> Mark all read</button>} />
+      <PageHeader title="Notifications" subtitle="New deals, sales, and reminders to take things down or freshen them up." actions={unread > 0 && <button onClick={readAll} className="btn-ghost"><CheckCheck className="h-4 w-4" /> Mark all read</button>} />
       <div className={SEGMENTS}>
         {(["all", "unread"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={`capitalize ${segment(tab === t)}`}>{t}{t === "unread" && unread ? ` ${unread}` : ""}</button>
