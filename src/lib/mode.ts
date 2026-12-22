@@ -11,5 +11,5 @@ export class AiUnavailableError extends NotReadyError {
   constructor() { super("AI is unavailable right now. This didn't use any of your allowance. Please try again later."); }
 }
 export function requireLive(what: string): never {
-  throw new NotReadyError(`${what} isn't switched on yet. Please try again later.`);
+  throw new NotReadyError(`${what} isn't switched on yet. You can still fill things in by hand.`);
 }

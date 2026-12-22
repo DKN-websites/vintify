@@ -21,9 +21,10 @@ const DEALS: { title: string; kind: GarmentKind; price: string; profit: string; 
 
 const FAQ = [
   ["How much does it cost?", `Searching is free, ${FREE.searches} times a week. Pro is ${gbp(PRO.pricePence)} a month and lets you list ${PRO.items} items and run ${PRO.checks} Fakeometer checks a week, with unlimited searches. You can cancel any time from your billing page.`],
-  ["Does Vintify post to Vinted and Depop for me?", "eBay listings go live in one click through eBay's official API. Vinted and Depop have no public API and ban bots, so the Vintify browser extension fills their sell forms for you and you press Post yourself."],
-  ["Where do prices come from?", "Live comparable listings from eBay's official API, with outliers removed and a discount applied because asking prices run above sale prices. One-click searches let you check Vinted and Depop yourself."],
-  ["Could using Vintify get my Vinted account blocked?", "The deal finder searches eBay through its official API. Vinted and Depop don't allow automated tools, and the browser extension reads their pages when you ask it to. Auto-search and Watch my pages open pages by themselves, so they carry the most risk and stay off unless you switch them on. Either site could limit or block an account for this, so it's your choice. We're not connected to Vinted or Depop."],
+  ["Does Vintify post to Vinted and Depop for me?", "No. They don't let other apps post for you, so our free Chrome extension fills in their sell forms and you press Post yourself. On a phone, you copy the words across. Vintify can post to eBay for you if you have an eBay business account."],
+  ["Where do prices come from?", "From similar items for sale on eBay. We ignore the ones that are far too high or low, then take a bit off, because things usually sell for less than people ask. Buttons let you compare with Vinted and Depop yourself."],
+  ["Could using Vintify get my Vinted account blocked?", "The deal finder only searches eBay by itself, which eBay allows. Vinted and Depop don't allow automated tools, and the browser extension reads their pages when you ask it to. Auto-search and Watch my pages open pages by themselves, so they carry the most risk and stay off unless you switch them on. Either site could limit or block an account for this, so it's your choice. We're not connected to Vinted or Depop."],
+  ["Do I need a business account?", "Not to sell your own old clothes. If you buy things to resell, eBay says you must have a business account and Vinted asks you to use a Pro seller account. Vintify's guide explains what that means."],
   ["Will enhanced photos misrepresent my items?", "No. Colour corrections are capped and nothing on the garment is edited, so stains, pilling and fading stay visible. Buyers get what they see."],
 ];
 
@@ -92,7 +93,7 @@ export default async function Landing() {
           <div className="mt-20 grid gap-x-14 gap-y-8 sm:mt-28 lg:grid-cols-[1.5fr_1fr] lg:items-center">
             <div className="lg:order-2">
               <Step n={3} title="List" body="Copy each listing across in seconds. Mark it live and Vintify tracks it.">
-                <p className="mt-3 text-zinc-600">Every site gets its own title, description, hashtags and form fields. eBay goes live in one click. For Vinted and Depop, the browser extension fills in the form and you press Post.</p>
+                <p className="mt-3 text-zinc-600">Every site gets its own title, description, hashtags and form fields. For Vinted and Depop, the browser extension fills in the form and you press Post. With an eBay business account, Vintify posts to eBay for you.</p>
               </Step>
             </div>
             <ListingExample />
@@ -122,7 +123,7 @@ export default async function Landing() {
         <section className="mx-auto grid max-w-6xl gap-x-14 gap-y-5 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-2">
           <h2 className="font-display text-3xl leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-ink sm:text-5xl">You stay in control of every post</h2>
           <div className="max-w-[62ch] space-y-4 text-lg leading-relaxed text-zinc-700">
-            <p>Vintify uses eBay&apos;s official APIs, and never scrapes Vinted or Depop from its servers.</p>
+            <p>Vintify connects to eBay the official way, and its servers never read Vinted or Depop.</p>
             <p>The browser extension never posts for you. Vinted and Depop don&apos;t allow automated tools, so reading their pages with it carries some risk to your account. The parts that run by themselves are off until you switch them on.</p>
           </div>
         </section>

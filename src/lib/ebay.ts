@@ -59,7 +59,10 @@ async function tokenRequest(body: Record<string, string>) {
     body: new URLSearchParams(body),
   });
   const j = await res.json();
-  if (!res.ok) throw new EbayError(j.error_description || "eBay sign-in failed", res.status, j);
+  if (!res.ok) {
+    if (body.grant_type === "refresh_token" && j.error === "invalid_grant") throw new EbayError("Your eBay sign-in has run out. Go to Settings, press Disconnect, then Connect eBay to sign in again.", 401, j);
+    throw new EbayError(j.error_description || "eBay sign-in failed", res.status, j);
+  }
   return j as { access_token: string; expires_in: number; refresh_token?: string; refresh_token_expires_in?: number };
 }
 
@@ -68,20 +71,37 @@ export async function exchangeCode(code: string) {
   setSetting("ebay_refresh_token", t.refresh_token!);
   setSetting("ebay_access_token", JSON.stringify({ v: t.access_token, exp: Date.now() + t.expires_in * 1000 }));
   if (t.refresh_token_expires_in) setSetting("ebay_refresh_expires", String(Date.now() + t.refresh_token_expires_in * 1000));
+  setSetting("ebay_account_type", null);
+  setSetting("ebay_policy_choice", null);
+  if (!(await readIdentity(t.access_token))) setSetting("ebay_username", "connected");
+}
+
+/** Saves the eBay user name and whether it's a private or business account. */
+async function readIdentity(token: string): Promise<boolean> {
   try {
-    const me = await fetch(`https://${EBAY_ENV.replace("api.", "apiz.")}/commerce/identity/v1/user/`, { headers: { Authorization: `Bearer ${t.access_token}` } });
-    if (me.ok) {
-      const j = await me.json();
-      setSetting("ebay_username", j.username ?? "connected");
-      if (j.userId) setSetting("ebay_user_id", String(j.userId));
-    } else setSetting("ebay_username", "connected");
-  } catch {
-    setSetting("ebay_username", "connected");
-  }
+    const me = await fetch(`https://${EBAY_ENV.replace("api.", "apiz.")}/commerce/identity/v1/user/`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+    if (!me.ok) return false;
+    const j = await me.json();
+    setSetting("ebay_username", j.username ?? "connected");
+    if (j.userId) setSetting("ebay_user_id", String(j.userId));
+    if (j.accountType === "BUSINESS" || j.accountType === "INDIVIDUAL") setSetting("ebay_account_type", j.accountType);
+    return true;
+  } catch { return false; }
+}
+
+export type AccountType = "BUSINESS" | "INDIVIDUAL";
+/**
+ * eBay UK only lets business sellers use tools like Vintify to post, and people who buy to resell must have
+ * a business account (help page id=4710). A private account can be upgraded at any time but never goes back,
+ * so only "INDIVIDUAL" is asked for again. Null means eBay didn't tell us.
+ */
+export async function accountType(): Promise<AccountType | null> {
+  if (getSetting("ebay_account_type") !== "BUSINESS") await readIdentity(await userToken());
+  return getSetting("ebay_account_type") as AccountType | null;
 }
 
 export function disconnect() {
-  for (const k of ["ebay_refresh_token", "ebay_access_token", "ebay_refresh_expires", "ebay_username", "ebay_user_id", "ebay_policies", "ebay_location_ok"]) setSetting(k, null);
+  for (const k of ["ebay_refresh_token", "ebay_access_token", "ebay_refresh_expires", "ebay_username", "ebay_user_id", "ebay_policies", "ebay_location_ok", "ebay_account_type", "ebay_policy_choice"]) setSetting(k, null);
 }
 
 async function userToken(): Promise<string> {
@@ -91,7 +111,7 @@ async function userToken(): Promise<string> {
     if (exp > Date.now() + 120_000) return v;
   }
   const refresh = getSetting("ebay_refresh_token");
-  if (!refresh) throw new EbayError("Connect your eBay account first (Settings → eBay).", 401);
+  if (!refresh) throw new EbayError("Connect your eBay account in Settings first.", 401);
   const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh, scope: SCOPES.join(" ") });
   setSetting("ebay_access_token", JSON.stringify({ v: t.access_token, exp: Date.now() + t.expires_in * 1000 }));
   return t.access_token;
@@ -115,63 +135,94 @@ async function call<T = unknown>(method: string, path: string, body?: unknown, e
   const j = text ? JSON.parse(text) : undefined;
   if (!res.ok) {
     const e = j?.errors?.[0];
-    throw new EbayError(e ? `${e.message}${e.longMessage && e.longMessage !== e.message ? ` ${e.longMessage}` : ""}` : `eBay error ${res.status}`, res.status, j);
+    if (JSON.stringify(j ?? "").includes(NOT_OPTED_IN)) throw new EbayError("eBay is still switching on postage and returns settings for your account. This can take up to a day, so please try again later.", res.status, j);
+    throw new EbayError(e ? `eBay said: “${e.message}${e.longMessage && e.longMessage !== e.message ? ` ${e.longMessage}` : ""}”` : `eBay had a problem (${res.status}). Please try again in a few minutes.`, res.status, j);
   }
   return j as T;
 }
 
 // ---------------- Policies and location ----------------
-export interface Policies { fulfillmentPolicyId: string; paymentPolicyId: string; returnPolicyId: string; names: Record<string, string> }
+const NOT_OPTED_IN = "not eligible for Business Policy";
+export interface PolicyOption { id: string; name: string; detail: string }
+export interface Policies { fulfillmentPolicyId: string; paymentPolicyId: string; returnPolicyId: string }
+export interface PolicyState {
+  policies: Policies | null;                                   // null until all three exist
+  missing: string[];                                           // "postage", "payment", "returns" or "opt_in"
+  options: { postage: PolicyOption[]; returns: PolicyOption[] };
+}
+interface Choice { postage?: string; returns?: string }
+const savedChoice = (): Choice => JSON.parse(getSetting("ebay_policy_choice") ?? "{}");
+export const choosePolicies = (c: Choice) => setSetting("ebay_policy_choice", JSON.stringify({ ...savedChoice(), ...c }));
 
-export async function getPolicies(): Promise<{ policies: Policies | null; missing: string[] }> {
+export async function getPolicies(): Promise<PolicyState> {
   const m = `marketplace_id=${MARKETPLACE}`;
+  type F = { fulfillmentPolicyId: string; name: string; shippingOptions?: { optionType?: string; shippingServices?: { freeShipping?: boolean; shippingCost?: { value: string } }[] }[] };
+  type R = { returnPolicyId: string; name: string; returnsAccepted?: boolean; returnPeriod?: { value: number }; returnShippingCostPayer?: string };
   try {
     const [f, p, r] = await Promise.all([
-      call<{ fulfillmentPolicies?: { fulfillmentPolicyId: string; name: string }[] }>("GET", `/sell/account/v1/fulfillment_policy?${m}`),
-      call<{ paymentPolicies?: { paymentPolicyId: string; name: string }[] }>("GET", `/sell/account/v1/payment_policy?${m}`),
-      call<{ returnPolicies?: { returnPolicyId: string; name: string }[] }>("GET", `/sell/account/v1/return_policy?${m}`),
+      call<{ fulfillmentPolicies?: F[] }>("GET", `/sell/account/v1/fulfillment_policy?${m}`),
+      call<{ paymentPolicies?: { paymentPolicyId: string }[] }>("GET", `/sell/account/v1/payment_policy?${m}`),
+      call<{ returnPolicies?: R[] }>("GET", `/sell/account/v1/return_policy?${m}`),
     ]);
-    const pick = <T,>(list: T[] | undefined, envId: string | undefined, id: (x: T) => string) => (envId ? list?.find((x) => id(x) === envId) : undefined) ?? list?.[0];
-    const fp = pick(f.fulfillmentPolicies, process.env.EBAY_FULFILLMENT_POLICY_ID, (x) => x.fulfillmentPolicyId);
-    const pp = pick(p.paymentPolicies, process.env.EBAY_PAYMENT_POLICY_ID, (x) => x.paymentPolicyId);
-    const rp = pick(r.returnPolicies, process.env.EBAY_RETURN_POLICY_ID, (x) => x.returnPolicyId);
-    const missing = [!fp && "postage", !pp && "payment", !rp && "returns"].filter(Boolean) as string[];
-    if (missing.length) return { policies: null, missing };
+    const postage = (f.fulfillmentPolicies ?? []).map((x) => {
+      const s = x.shippingOptions?.find((o) => o.optionType !== "INTERNATIONAL")?.shippingServices?.[0];
+      return { id: x.fulfillmentPolicyId, name: x.name, detail: s?.freeShipping ? "free postage for the buyer" : s?.shippingCost ? `buyer pays £${Number(s.shippingCost.value).toFixed(2)}` : "" };
+    });
+    // Business sellers have to take returns, so a "no returns" policy doesn't count.
+    const returns = (r.returnPolicies ?? []).filter((x) => x.returnsAccepted).map((x) => ({
+      id: x.returnPolicyId, name: x.name, detail: `${x.returnPeriod?.value ?? 30} days, ${x.returnShippingCostPayer === "BUYER" ? "buyer pays" : "you pay"} to send it back`,
+    }));
+    const chosen = savedChoice();
+    const pick = <T,>(list: T[], id: (x: T) => string, ...wanted: (string | undefined)[]) => wanted.map((w) => (w ? list.find((x) => id(x) === w) : undefined)).find((x) => x !== undefined) ?? list[0];
+    const fp = pick(postage, (x) => x.id, chosen.postage, process.env.EBAY_FULFILLMENT_POLICY_ID);
+    const pp = pick(p.paymentPolicies ?? [], (x) => x.paymentPolicyId, process.env.EBAY_PAYMENT_POLICY_ID);
+    const rp = pick(returns, (x) => x.id, chosen.returns, process.env.EBAY_RETURN_POLICY_ID);
     return {
-      policies: { fulfillmentPolicyId: fp!.fulfillmentPolicyId, paymentPolicyId: pp!.paymentPolicyId, returnPolicyId: rp!.returnPolicyId, names: { postage: fp!.name, payment: pp!.name, returns: rp!.name } },
-      missing: [],
+      policies: fp && pp && rp ? { fulfillmentPolicyId: fp.id, paymentPolicyId: pp.paymentPolicyId, returnPolicyId: rp.id } : null,
+      missing: [fp ? "" : "postage", pp ? "" : "payment", rp ? "" : "returns"].filter(Boolean),
+      options: { postage, returns },
     };
   } catch (e) {
-    if (e instanceof EbayError && JSON.stringify(e.details ?? "").includes("not eligible for Business Policy")) return { policies: null, missing: ["opt_in"] };
+    if (e instanceof EbayError && JSON.stringify(e.details ?? "").includes(NOT_OPTED_IN)) return { policies: null, missing: ["opt_in"], options: { postage: [], returns: [] } };
     throw e;
   }
 }
 
+export interface PolicyInput { postage?: { label: string; price: number }; returns?: { days: number; paidBy: "BUYER" | "SELLER" } }
 /**
- * Creates simple default policies for a UK seller who has none:
- * Royal Mail 2nd Class at a fixed postage price, immediate payment, and no returns
- * (eBay's Money Back Guarantee still protects buyers).
+ * Creates the eBay policies a business seller asked for and makes them the ones Vintify uses: a fixed
+ * Royal Mail 2nd Class price, and returns (which UK business sellers must accept). Payment up front is added if missing.
  */
-export async function createDefaultPolicies(postage: number) {
+export async function createPolicies(input: PolicyInput): Promise<PolicyState> {
   try { await call("POST", "/sell/account/v1/program/opt_in", { programType: "SELLING_POLICY_MANAGEMENT" }); } catch { /* already opted in */ }
-  const cat = [{ name: "ALL_EXCLUDING_MOTORS_VEHICLES", default: true }];
-  const { missing } = await getPolicies().catch(() => ({ missing: ["postage", "payment", "returns"] }));
-  if (missing.includes("postage") || missing.includes("opt_in"))
-    await call("POST", "/sell/account/v1/fulfillment_policy", {
-      name: "Vintify · Royal Mail 2nd Class", marketplaceId: MARKETPLACE, categoryTypes: cat, handlingTime: { value: 2, unit: "DAY" },
-      shippingOptions: [{ costType: "FLAT_RATE", optionType: "DOMESTIC", shippingServices: [{ sortOrder: 1, shippingServiceCode: "UK_RoyalMailSecondClassStandard", shippingCost: { value: postage.toFixed(2), currency: "GBP" }, freeShipping: false }] }],
-    });
-  if (missing.includes("payment") || missing.includes("opt_in"))
-    await call("POST", "/sell/account/v1/payment_policy", { name: "Vintify · Immediate payment", marketplaceId: MARKETPLACE, categoryTypes: cat, immediatePay: true });
-  if (missing.includes("returns") || missing.includes("opt_in"))
-    await call("POST", "/sell/account/v1/return_policy", { name: "Vintify · No returns", marketplaceId: MARKETPLACE, categoryTypes: cat, returnsAccepted: false });
+  const now = await getPolicies();
+  const base = { marketplaceId: MARKETPLACE, categoryTypes: [{ name: "ALL_EXCLUDING_MOTORS_VEHICLES", default: true }] };
+  if (input.postage) {
+    const { label, price } = input.postage;
+    const name = `Vintify · ${label} ${price ? `£${price.toFixed(2)}` : "free postage"}`;
+    const id = now.options.postage.find((x) => x.name === name)?.id ?? (await call<{ fulfillmentPolicyId: string }>("POST", "/sell/account/v1/fulfillment_policy", {
+      ...base, name, handlingTime: { value: 2, unit: "DAY" },
+      shippingOptions: [{ costType: "FLAT_RATE", optionType: "DOMESTIC", shippingServices: [{ sortOrder: 1, shippingServiceCode: "UK_RoyalMailSecondClassStandard", shippingCost: { value: price.toFixed(2), currency: "GBP" }, freeShipping: price === 0 }] }],
+    })).fulfillmentPolicyId;
+    choosePolicies({ postage: id });
+  }
+  if (now.missing.includes("payment") || now.missing.includes("opt_in"))
+    await call("POST", "/sell/account/v1/payment_policy", { ...base, name: "Vintify · Immediate payment", immediatePay: true });
+  if (input.returns) {
+    const { days, paidBy } = input.returns;
+    const name = `Vintify · ${days} day returns, ${paidBy === "BUYER" ? "buyer" : "seller"} pays postage`;
+    const id = now.options.returns.find((x) => x.name === name)?.id ?? (await call<{ returnPolicyId: string }>("POST", "/sell/account/v1/return_policy", {
+      ...base, name, returnsAccepted: true, returnPeriod: { value: days, unit: "DAY" }, refundMethod: "MONEY_BACK", returnShippingCostPayer: paidBy,
+    })).returnPolicyId;
+    choosePolicies({ returns: id });
+  }
   return getPolicies();
 }
 
 export async function ensureLocation() {
   if (getSetting("ebay_location_ok") === LOCATION_KEY) return;
   const postcode = getSetting("ebay_postcode") || process.env.EBAY_POSTCODE;
-  if (!postcode) throw new EbayError("Add your postcode in Settings → eBay so eBay knows where items ship from.");
+  if (!postcode) throw new EbayError("Add your postcode in Settings first. eBay shows buyers roughly where the item is coming from.");
   try {
     await call("GET", `/sell/inventory/v1/location/${LOCATION_KEY}`);
   } catch (e) {
@@ -237,15 +288,18 @@ const CONDITION: Record<ItemAttributes["condition"], string> = {
 };
 
 export interface PublishInput {
+  fulfillmentPolicyId?: string; // postage chosen for this item; otherwise the usual one
   sku: string; title: string; description: string; price: number; categoryId: string;
   aspects: Record<string, string>; imageUrls: string[]; attrs: ItemAttributes;
 }
 
 export async function publishListing(p: PublishInput): Promise<{ offerId: string; listingId: string; url: string }> {
   if (!p.imageUrls.length) throw new EbayError("Add at least one photo.");
+  if ((await accountType()) === "INDIVIDUAL") throw new EbayError("Your eBay account is a private one, and eBay only lets business accounts post from other apps. Use the steps below to list it yourself, or see Settings for how business accounts work.", 403);
   await ensureLocation();
-  const { policies, missing } = await getPolicies();
-  if (!policies) throw new EbayError(`Set up your eBay ${missing.join(", ")} policies first (Settings → eBay).`);
+  const { policies, options } = await getPolicies();
+  if (!policies) throw new EbayError("Finish your eBay postage and returns setup in Settings first.");
+  const postageId = options.postage.find((x) => x.id === p.fulfillmentPolicyId)?.id ?? policies.fulfillmentPolicyId;
 
   const html = p.description.split(/\n{2,}/).map((para) => `<p>${para.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p>`).join("");
   await call("PUT", `/sell/inventory/v1/inventory_item/${encodeURIComponent(p.sku)}`, {
@@ -263,7 +317,7 @@ export async function publishListing(p: PublishInput): Promise<{ offerId: string
   const offer = {
     sku: p.sku, marketplaceId: MARKETPLACE, format: "FIXED_PRICE", availableQuantity: 1, categoryId: p.categoryId,
     listingDescription: html, merchantLocationKey: LOCATION_KEY,
-    listingPolicies: { fulfillmentPolicyId: policies.fulfillmentPolicyId, paymentPolicyId: policies.paymentPolicyId, returnPolicyId: policies.returnPolicyId },
+    listingPolicies: { fulfillmentPolicyId: postageId, paymentPolicyId: policies.paymentPolicyId, returnPolicyId: policies.returnPolicyId },
     pricingSummary: { price: { value: p.price.toFixed(2), currency: "GBP" } },
   };
   let offerId: string;

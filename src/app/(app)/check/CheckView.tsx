@@ -89,8 +89,8 @@ export default function CheckView() {
             </label>
             <p className="mt-2 text-xs text-zinc-500">
               {linkSite === "vinted" || linkSite === "depop"
-                ? <>Vinted and Depop don&apos;t let other sites read their listings. Open the link in Chrome and click <b>Vintify</b>, then <b>Check this listing</b>, or add screenshots below.</>
-                : <>eBay links are read automatically: photos, price and postage. For Vinted and Depop, use the Vintify extension&apos;s <b>Check this listing</b> button, or add screenshots below.</>}
+                ? <>Vinted and Depop don&apos;t let other sites read their listings. Add screenshots below instead. Or on a computer with our <a href="/extension" className="font-medium text-brand-700 underline">Chrome extension</a>, open the listing, click the green <b>Vintify</b> button, then <b>Check this listing</b>.</>
+                : <>eBay links are read automatically: photos, price and postage. For Vinted and Depop, add screenshots of the listing below.</>}
             </p>
           </div>
           <div className="flex items-center gap-3 text-xs font-medium text-zinc-400"><span className="h-px flex-1 bg-zinc-200" />or add photos<span className="h-px flex-1 bg-zinc-200" /></div>
@@ -121,7 +121,7 @@ export default function CheckView() {
           <button className="btn-primary h-11 w-full" disabled={(!files.length && !url.trim()) || busy}>
             {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking…</> : <><ScanSearch className="h-4 w-4" /> Check it</>}
           </button>
-          {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}{useExt && <a href="/settings" className="ml-1 font-semibold underline">Get the extension</a>}</p>}
+          {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}{useExt && <a href="/extension" className="ml-1 font-semibold underline">Get the extension</a>}</p>}
           <p className="text-[11px] leading-relaxed text-zinc-400">Each check uses one of your plan&apos;s checks. Photos are checked and then discarded.</p>
         </div>
       </form>

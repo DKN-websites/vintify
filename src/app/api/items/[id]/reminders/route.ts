@@ -14,7 +14,7 @@ export const GET = withUser(async (_req: Request, { params }: Ctx) => NextRespon
 /** Remind me to post (or freshen this up) at the next good time, or at `at`. */
 export const POST = withUser(async (req: Request, { params }: Ctx) => {
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "That didn't go through. Refresh the page and try again." }, { status: 400 });
   try {
     return NextResponse.json({ reminders: setReminder((await params).id, parsed.data.platform, parsed.data.kind, parsed.data.at) });
   } catch (e) {
@@ -24,6 +24,6 @@ export const POST = withUser(async (req: Request, { params }: Ctx) => {
 
 export const DELETE = withUser(async (req: Request, { params }: Ctx) => {
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "That didn't go through. Refresh the page and try again." }, { status: 400 });
   return NextResponse.json({ reminders: cancelReminder((await params).id, parsed.data.platform, parsed.data.kind) });
 });

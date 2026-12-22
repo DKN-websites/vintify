@@ -156,7 +156,7 @@ export async function priceItem(attrs: ItemAttributes): Promise<PricingResult> {
         // Broaden: drop the size and model to get more matches
         const broad = `${attrs.brand} ${attrs.item_type}`;
         comparables = comparables.concat(await ebayComparables(broad));
-        notes.push(`Few exact matches, so the search was widened to "${broad}".`);
+        notes.push(`There weren't many exact matches, so this also uses “${broad}”.`);
       }
     } catch (e) {
       if (!demoAllowed()) throw new Error(`Couldn't reach eBay for prices (${(e as Error).message}). Try again in a minute.`);
@@ -177,10 +177,10 @@ export async function priceItem(attrs: ItemAttributes): Promise<PricingResult> {
 
   // Active asking prices run above what items actually sell for, so discount them.
   const soldFactor = source === "ebay_api" ? 0.85 : 1;
-  if (source === "ebay_api") notes.push("eBay's public API returns active listings, not sold ones; prices are discounted 15% to approximate sold prices.");
+  if (source === "ebay_api") notes.push("These are asking prices on eBay. Things usually sell for a bit less, so Vintify takes 15% off.");
   const cf = CONDITION_FACTOR[attrs.condition];
-  if (attrs.flaws.length) notes.push(`Flaws noted (${attrs.flaws.join(", ")}): price toward the lower end.`);
-  notes.push("Vinted and Depop have no public search API. Use the links to check their prices by hand.");
+  if (attrs.flaws.length) notes.push(`It has flaws (${attrs.flaws.join(", ")}), so expect the lower end.`);
+  notes.push("Vinted and Depop prices aren't included. Use the buttons below to compare with what's on there.");
 
   return {
     currency: comparables[0]?.currency || "GBP",

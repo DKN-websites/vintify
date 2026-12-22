@@ -106,7 +106,7 @@ Plans live in `src/lib/plans.ts` and limits are enforced in `src/lib/allowance.t
 ## One-click eBay posting and sale detection
 
 1. On **Settings**, click **Connect eBay** and sign in on eBay. Vintify stores a refresh token (scopes: inventory, account, fulfillment, identity).
-2. Set the postcode you ship from, then **Create default policies** (Royal Mail 2nd Class flat-rate postage, immediate payment, no returns). You can instead paste your own policy IDs into `EBAY_*_POLICY_ID`.
+2. Set the postcode you ship from, then save a postage price and a returns choice (Settings creates the eBay policies). You can instead paste your own policy IDs into `EBAY_*_POLICY_ID`. Posting needs an eBay **business** account: [eBay UK's policy](https://www.ebay.co.uk/help/policies/selling-policies/business-seller-policy?id=4710) limits third-party tools to business sellers, so private accounts get copy-across steps instead. The Royal Mail prices shown as a guide live in `src/lib/postage.ts` and hide themselves 120 days after the date they were checked.
 3. On an item's **eBay** tab, pick the suggested category, check the item specifics (required ones are marked *), then **Publish**. Vintify creates the inventory item, the offer and publishes it, and stores the listing link. **Update** revises it and **End listing** withdraws it.
 4. Every 30 minutes the server checks eBay orders. A sale marks the item sold, and you are told to remove it from Vinted and Depop. When you mark an item sold on Vinted or Depop, Vintify ends the eBay listing for you.
 

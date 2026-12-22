@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bell, Bookmark, CreditCard, LayoutDashboard, Menu, Plus, Puzzle, Radar, ScanSearch, Search, Settings, Shield, Shirt, Store, X } from "lucide-react";
+import { Bell, Bookmark, CircleHelp, CreditCard, LayoutDashboard, Menu, Plus, Puzzle, Radar, ScanSearch, Search, Settings, Shield, Shirt, Store, X } from "lucide-react";
 import type { UsageRow } from "@/lib/allowance";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
@@ -18,6 +18,7 @@ const NAV = [
   { href: "/extension", label: "Chrome extension", icon: Puzzle, color: "text-lime-500" },
   { href: "/saved", label: "Saved", icon: Bookmark, color: "text-violet-500" },
   { href: "/notifications", label: "Notifications", icon: Bell, color: "text-rose-500" },
+  { href: "/guide", label: "How to sell", icon: CircleHelp, color: "text-cyan-500" },
   { href: "/settings", label: "Settings", icon: Settings, color: "text-slate-400" },
   { href: "/billing", label: "Plan and billing", icon: CreditCard, color: "text-teal-500" },
 ];

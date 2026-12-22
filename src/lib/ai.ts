@@ -83,7 +83,7 @@ const AttributesSchema = z.object({
 });
 
 export async function identifyItem(files: string[]): Promise<ItemAttributes> {
-  if (!aiEnabled()) return demoAllowed() ? demoAttributes() : requireLive("Item identification");
+  if (!aiEnabled()) return demoAllowed() ? demoAttributes() : requireLive("Reading photos");
   const images = await Promise.all(files.slice(0, 8).map(toImageBlock));
   const res = await parsed(() => getClient().beta.messages.parse({
     ...common,
@@ -119,7 +119,7 @@ export async function writeListings(
   platforms: Platform[]
 ): Promise<ListingDraft[]> {
   const price = pricing?.suggested_price ?? 0;
-  if (!aiEnabled()) return demoAllowed() ? platforms.map((p) => enforce(demoListing(p, attrs, price))) : requireLive("Listing writing");
+  if (!aiEnabled()) return demoAllowed() ? platforms.map((p) => enforce(demoListing(p, attrs, price))) : requireLive("Writing listings");
 
   const rules = platforms
     .map((p) => {

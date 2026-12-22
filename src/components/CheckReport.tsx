@@ -73,7 +73,7 @@ export function CheckReport({ check, worth, listing }: Res) {
             <dl className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
               <Row k="Resells for about" v={money(worth.resale)} sub={worth.resale_source === "ebay" ? `From ${worth.comparables} eBay listings` : `AI estimate · ${money(check.resale.low)}–${money(check.resale.high)}`} />
               {worth.cost != null && <Row k="Your cost" v={money(worth.cost)} sub="Price, postage and buyer fee" />}
-              {worth.profit != null && <Row k="Profit after selling" v={money(worth.profit)} strong={worth.profit >= 0 ? "text-brand-700" : "text-red-600"} sub="After your postage and selling fees" />}
+              {worth.profit != null && <Row k="Profit after selling" v={money(worth.profit)} strong={worth.profit >= 0 ? "text-brand-700" : "text-red-600"} sub="If you resell on Vinted or Depop. eBay business fees are higher" />}
               <Row k="Most you should pay" v={worth.max_buy > 0 ? money(worth.max_buy) : "–"} sub="Leaves about £8 profit" />
               <Row k="Sells" v={check.resale.sell_speed === "fast" ? "Quickly" : check.resale.sell_speed === "slow" ? "Slowly" : "At a normal pace"} />
             </dl>

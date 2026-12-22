@@ -12,7 +12,7 @@ export const POST = withUser(async (_: Request, { params }: { params: Promise<{ 
   const refused = needsPro(plan, "Reading photos with AI");
   if (refused) return refused;
   const item = getItem((await params).id);
-  if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!item) return NextResponse.json({ error: "We couldn't find that. It may have been deleted. Refresh the page." }, { status: 404 });
   const full = itemRefused(item.id, plan);
   if (full) return full;
   if (!spendAiCall(item.id)) return NextResponse.json({ error: "This item has reached its AI limit. Edit the details by hand, or add it again as a new item." }, { status: 429 });

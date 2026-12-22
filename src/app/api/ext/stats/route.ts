@@ -12,6 +12,6 @@ export const POST = withExt(async (req) => {
   if (err) return err;
   if (body.views == null && body.likes == null) return Response.json({ error: "Couldn't see any views or likes on this page." }, { status: 400 });
   const r = saveStatsFromPage(body.platform, body.url, body.views, body.likes);
-  if (!r) return Response.json({ error: "This listing isn't linked to a Vintify item yet. In Vintify, open the item, paste this listing's link and press Mark listed." }, { status: 404 });
+  if (!r) return Response.json({ error: "This listing isn't linked to a Vintify item yet. In Vintify, open the item, paste this listing's link and press It's up for sale." }, { status: 404 });
   return Response.json({ ok: true, ...r });
 });

@@ -11,14 +11,14 @@ const FEATURES = [
   { icon: ScanSearch, title: "Fakeometer on any listing", body: "Open a Vinted or Depop listing and click Check this listing to see the fake risk and whether it's worth buying." },
   { icon: Radar, title: "Score deals", body: "On search results, every listing on screen gets a profit score. Save the good ones to your Deals." },
   { icon: Store, title: "Your listings in one place", body: "Open your own Vinted or Depop page and add it to Selling, so you see everything you have up on one screen." },
-  { icon: RefreshCw, title: "Sync sales", body: "On your sold page, it marks sold items in Vintify and tells you where to delist them." },
+  { icon: RefreshCw, title: "Spot sales", body: "On your sold page, it marks sold items in Vintify and tells you where else to take them down." },
   { icon: BellRing, title: "Auto-search", body: "Switch it on and every 30 minutes it checks your saved deal searches on Vinted in a background tab, saves the good deals and alerts you." },
 ];
 
 export default function ExtensionPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus auto-search and watching your own pages if you switch them on." />
+      <PageHeader title="Chrome extension" subtitle="A free add-on for Chrome on a computer. It puts a Vintify button on Vinted and Depop, so you don't have to copy and paste. It acts when you click, on pages you've opened, plus auto-search and watching your own pages if you switch them on." />
 
       <section className="card p-5 sm:p-6">
         <h2 className="font-semibold text-ink">What it does</h2>
@@ -38,7 +38,7 @@ export default function ExtensionPage() {
           {[
             <>Click <a href={EXTENSION_ZIP} download={`${EXTENSION_FILE}.zip`} className="font-semibold text-brand-700 underline">Download the extension</a> (version {EXTENSION_VERSION}).</>,
             <>Find <b>{EXTENSION_FILE}.zip</b> in your Downloads. Right-click it and choose <b>Extract All</b> (Mac: double-click it).</>,
-            <>In Chrome, go to <code className="rounded bg-zinc-100 px-1">chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</>,
+            <>In Chrome, go to <code className="rounded bg-zinc-100 px-1">chrome://extensions</code> and turn on <b>Developer mode</b> (top right). Type that address into the bar at the top, where you&apos;d type a website. Chrome needs this for add-ons that don&apos;t come from its own shop.</>,
             <>Click <b>Load unpacked</b> and choose the extracted <b>{EXTENSION_FILE}</b> folder. If an older Vintify is there, press <b>Remove</b> on it first. The window only shows folders, so it may look empty inside: just click <b>Select Folder</b>.</>,
             <>Click the puzzle piece in Chrome&apos;s toolbar and <b>pin</b> Vintify.</>,
             <>Create your key below, click the green V icon, paste your address and key, and click <b>Save and test</b>.</>,

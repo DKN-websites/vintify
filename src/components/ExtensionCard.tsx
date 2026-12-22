@@ -12,7 +12,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
   useEffect(() => { fetch("/api/extension-key").then((r) => r.json()).then(setInfo); }, []);
 
   async function create() {
-    if (info?.exists && !confirm("Create a new key? The extension will need the new one.")) return;
+    if (info?.exists && !confirm("Create a new key? The old one stops working, so you'll need to paste the new one into the extension.")) return;
     setBusy(true);
     const j = await (await fetch("/api/extension-key", { method: "POST" })).json();
     setKey(j.key); setInfo(j); setBusy(false);
@@ -34,20 +34,14 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
         <div className="flex items-start gap-3">
           <Puzzle className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
           <div>
-            <h2 className="font-semibold text-ink">Browser extension (Vinted and Depop)</h2>
+            <h2 className="font-semibold text-ink">Your address and key</h2>
             <p className="mt-1 text-sm text-zinc-500">
-              Fill Vinted and Depop sell forms from your items, check any listing with the Fakeometer, score deals on the search page you&apos;re looking at, sync sales from your sold page, and, if you switch it on, auto-search your saved deal searches every 30 minutes. It never posts for you.
+              The extension asks for these two things so it knows which Vintify account is yours. Keep the key private, like a password.
             </p>
           </div>
         </div>
         <a className="btn-ghost btn-sm shrink-0" href={EXTENSION_ZIP} download={`${EXTENSION_FILE}.zip`}><Download className="h-4 w-4" /> Download</a>
       </div>
-
-      <ol className="mt-4 list-decimal space-y-1 pl-9 text-sm text-zinc-600">
-        <li>Download it, then right-click the zip and choose <b>Extract All</b>.</li>
-        <li>In Chrome, open <code className="rounded bg-zinc-100 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped <b>{EXTENSION_FILE}</b> folder (the one with <code className="rounded bg-zinc-100 px-1">manifest.json</code> inside).</li>
-        <li>Click the Vintify icon, then paste your address and the key below.</li>
-      </ol>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>

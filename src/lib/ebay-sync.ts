@@ -16,10 +16,13 @@ export async function syncEbaySales() {
   const since = getSetting("ebay_sales_since") ?? new Date(Date.now() - 2 * 86400_000).toISOString();
   const started = new Date().toISOString();
   const lines = await recentSales(since);
+  // Listings posted by hand are matched by the link the seller pasted in. Business accounts only, like posting.
+  const byLink = getSetting("ebay_account_type") !== "INDIVIDUAL";
   let n = 0;
   for (const l of lines) {
     const row = (l.sku && (db.prepare("SELECT id FROM items WHERE id = ? AND user_id = ?").get(l.sku, uid()) as { id: string } | undefined)) ||
-      (db.prepare("SELECT pl.item_id id FROM platform_listings pl JOIN items i ON i.id = pl.item_id WHERE i.user_id = ? AND pl.platform = 'ebay' AND pl.external_id LIKE ?").get(uid(), `%:${l.legacyItemId}`) as { id: string } | undefined);
+      (db.prepare("SELECT pl.item_id id FROM platform_listings pl JOIN items i ON i.id = pl.item_id WHERE i.user_id = ? AND pl.platform = 'ebay' AND pl.external_id LIKE ?").get(uid(), `%:${l.legacyItemId}`) as { id: string } | undefined) ||
+      (byLink && l.legacyItemId ? (db.prepare("SELECT pl.item_id id FROM platform_listings pl JOIN items i ON i.id = pl.item_id WHERE i.user_id = ? AND pl.platform = 'ebay' AND pl.url LIKE ?").get(uid(), `%/itm/%${l.legacyItemId}%`) as { id: string } | undefined) : undefined);
     if (!row) continue;
     const item = getItem(row.id);
     if (!item || item.status === "sold") continue;

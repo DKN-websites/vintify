@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BellRing, CalendarClock, ClipboardCopy, Download, RefreshCw } from "lucide-react";
+import { BellRing, CalendarClock, ClipboardCopy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import { jsonBody, OFFLINE, send } from "@/lib/send";
@@ -8,6 +8,13 @@ import { BEST_TIMES, REFRESH_TIPS, friendlyTime, goodTimeNow, listingHealth, nex
 import type { ListingDraft, Platform } from "@/lib/types";
 
 interface Reminder { platform: Platform; kind: "post" | "repost"; due_at: string }
+
+/** The postage step on each site's own form. No prices here, because the sites change them. */
+const POSTAGE: Record<Platform, string> = {
+  vinted: "For postage, choose a parcel size. The buyer pays for it, and Vinted gives you a label when it sells.",
+  ebay: "For postage on a private account, choose the parcel's weight and size. eBay works out the price, the buyer normally pays it, and eBay gives you a label. On a business account you set the postage price yourself.",
+  depop: "For postage, choose the parcel size and who pays for it. If you use Depop's own shipping, you get a label when it sells.",
+};
 
 const HEALTH_STYLE = {
   new: "bg-zinc-100 text-zinc-700",
@@ -44,7 +51,7 @@ export default function SellHelper({ item, listing, onItem, onRefreshed, busy }:
   const whole = [listing.title, listing.description, listing.price > 0 && `Price: £${listing.price}`, ...Object.entries(listing.fields).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n\n");
   async function copyAll() {
     await navigator.clipboard.writeText(whole);
-    flash("Copied. Paste it into the notes app or straight into " + site + ".");
+    flash(`Copied. Paste it into ${site}, or into your notes to use later.`);
   }
   async function savePhotos() {
     setErr("");
@@ -94,25 +101,27 @@ export default function SellHelper({ item, listing, onItem, onRefreshed, busy }:
   return (
     <div className="space-y-4 rounded-xl border border-zinc-200 p-4">
       <div>
-        <div className="text-sm font-semibold text-ink">Post it on {site}</div>
-        <p className="text-xs text-zinc-500">
-          {PLATFORM_RULES[p].automation === "official_api"
-            ? "Use Publish to eBay above, or copy it across yourself."
-            : `${site} doesn't let other apps post for you, so copy it across. It takes about a minute.`}
+        <div className="text-sm font-semibold text-ink">{p === "ebay" ? "Or list it on eBay yourself" : `Post it on ${site}`}</div>
+        <p className="text-xs text-zinc-600">
+          {p === "ebay" ? "You can do this with any eBay account, private or business." : `${site} doesn't let other apps post for you, so copy it across. It takes a few minutes the first time.`}
         </p>
       </div>
 
-      {p !== "ebay" && !live && (
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-zinc-700">
-          <li>Tap <b>Save photos</b> (on a phone they go to your camera roll or straight into the {site} app).</li>
-          <li>Open {site}, start a new listing and add the photos.</li>
-          <li>Use the <b>Copy</b> buttons above for the title, description and price.</li>
-          <li>Pick brand, size, condition and category from the form fields list.</li>
-          <li>Post it, then paste the link below and press <b>Mark listed</b>.</li>
+      {!live && (
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-zinc-700">
+          <li>Press <b>Save photos</b> below. On a phone they go to your photos. On a computer they go to your Downloads folder.</li>
+          <li>Press <b>Open {site}</b> and sign in. {p === "ebay" ? <>Type the title, pick the closest match, then choose to list it with your own photos.</> : <>This opens the page for selling something. New to {site}? Make a free account first.</>}</li>
+          <li>Add the photos, with the best one of the front first.</li>
+          <li>Come back here for the words. Press <b>Copy</b> next to {p === "depop" ? "the description" : "the title, then the description"}, and paste into {site}.</li>
+          <li>Set the price and choose the same brand, size and condition as shown above.</li>
+          <li>{POSTAGE[p]}</li>
+          <li>Post it, then press <b>It&apos;s up for sale</b> below.</li>
         </ol>
       )}
+      {p !== "ebay" && !live && <p className="text-xs text-zinc-600">On a computer, the free <a className="font-medium text-brand-700 underline" href="/extension">Chrome extension</a> can fill in {site}&apos;s form for you.</p>}
 
       <div className="flex flex-wrap gap-2">
+        <a className={p === "ebay" ? "btn-ghost" : "btn-primary"} href={PLATFORM_RULES[p].sellUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /> Open {site}</a>
         <button className="btn-ghost" onClick={savePhotos} disabled={!item.photos.length}><Download className="h-4 w-4" /> Save photos</button>
         <button className="btn-ghost" onClick={copyAll}><ClipboardCopy className="h-4 w-4" /> Copy whole listing</button>
       </div>

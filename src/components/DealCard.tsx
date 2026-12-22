@@ -36,7 +36,7 @@ export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) 
         ) : (
           <div className="grid h-full place-items-center text-zinc-300"><div className="flex flex-col items-center gap-1"><Shirt className="h-10 w-10" strokeWidth={1.25} /><span className="text-xs text-zinc-400">{d.source === "demo" ? "Sample deal" : "No photo"}</span></div></div>
         )}
-        <span className={`absolute top-3 left-3 rounded-lg px-2 py-1 text-xs font-semibold shadow-soft ${tone}`} title="Deal score out of 100">Score {d.score}</span>
+        <span className={`absolute top-3 left-3 rounded-lg px-2 py-1 text-xs font-semibold shadow-soft ${tone}`} title="Deal score out of 100">Score {d.score}/100</span>
         <span className="absolute top-3 right-3 rounded-lg bg-surface/95 px-2 py-1 text-xs font-medium text-zinc-700 shadow-soft">{ago(d.listed_at ?? d.found_at)}</span>
       </div>
       <div className="flex flex-1 flex-col p-4">
@@ -52,12 +52,12 @@ export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) 
           {d.status === "saved" ? (
             <button onClick={() => set("new")} className="btn-ghost btn-sm w-8 px-0 text-brand-700" title="Remove from saved"><BookmarkCheck className="h-4 w-4" /></button>
           ) : d.status === "new" ? (
-            <button onClick={() => set("saved")} className="btn-ghost btn-sm w-8 px-0" title="Save"><Bookmark className="h-4 w-4" /></button>
+            <button onClick={() => set("saved")} className="btn-ghost btn-sm w-8 px-0" title="Save for later" aria-label="Save for later"><Bookmark className="h-4 w-4" /></button>
           ) : null}
-          {d.status !== "bought" && <button onClick={() => set("bought")} className="btn-ghost btn-sm w-8 px-0" title="I bought it"><ShoppingBag className="h-4 w-4" /></button>}
-          <button onClick={() => set("dismissed")} className="btn-ghost btn-sm w-8 px-0" title="Dismiss"><X className="h-4 w-4" /></button>
+          {d.status !== "bought" && <button onClick={() => set("bought")} className="btn-ghost btn-sm w-8 px-0" title="I bought it" aria-label="I bought it"><ShoppingBag className="h-4 w-4" /></button>}
+          <button onClick={() => set("dismissed")} className="btn-ghost btn-sm w-8 px-0" title="Not interested" aria-label="Not interested"><X className="h-4 w-4" /></button>
         </div>
-        {d.status === "bought" && <p className="mt-2 text-xs text-brand-700">Marked as bought. Add it to your inventory when it arrives.</p>}
+        {d.status === "bought" && <p className="mt-2 text-xs text-brand-700">Marked as bought. When it arrives, <a href="/new" className="underline">add it as an item</a> to sell it.</p>}
       </div>
     </div>
   );

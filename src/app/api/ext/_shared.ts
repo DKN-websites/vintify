@@ -22,7 +22,7 @@ type Handler<C> = (req: Request, ctx: C, user: User, plan: Plan) => Promise<Resp
 export function withExt<C = unknown>(handler: Handler<C>) {
   return async (req: Request, ctx: C) => {
     const user = userForExtKey(req);
-    if (!user) return Response.json({ error: "Extension key missing or out of date. Create a new one in Vintify → Settings." }, { status: 401 });
+    if (!user) return Response.json({ error: "This key is missing or out of date. In Vintify, open Chrome extension in the menu, create a new key and paste it here." }, { status: 401 });
     return runAs(user, () => safely(() => handler(req, ctx, user, activePlan(user))));
   };
 }

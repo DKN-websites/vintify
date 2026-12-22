@@ -12,7 +12,7 @@ import { EmptyState, Figures, PageHeader, SectionHead } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
 
-function DashboardInner() {
+function DashboardInner({ canList }: { canList: boolean }) {
   const items = listItems();
   const unsold = items.filter((i) => i.status !== "sold");
   const sold = items.filter((i) => i.status === "sold");
@@ -34,8 +34,19 @@ function DashboardInner() {
         actions={<><Link href="/check" className="btn-ghost"><ScanSearch className="h-4 w-4" /> Fakeometer</Link><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary hidden sm:inline-flex"><Plus className="h-4 w-4" /> Add item</Link></>}
       />
 
+      {!items.length && (
+        <section className="rounded-2xl bg-field p-5 text-white sm:p-6">
+          <h2 className="text-lg font-semibold">New here? Start with one of these</h2>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {canList ? <Link href="/new" className="btn-ticket">Add something to sell</Link> : <Link href="/search" className="btn-ticket">Search for something to resell</Link>}
+            <Link href="/guide" className="btn bg-white/15 text-white hover:bg-white/25">How to sell your first item</Link>
+          </div>
+          {!canList && <p className="mt-3 text-sm">You&apos;re on Free, which is for finding things to resell. <Link href="/billing" className="font-medium underline">Pro</Link> adds pricing and listing your own items.</p>}
+        </section>
+      )}
+
       <Figures items={[
-        { label: "Stock value", value: `£${Math.round(value).toLocaleString("en-GB")}`, hint: `${plural(unsold.length, "item")} at suggested prices` },
+        { label: "Stock value", value: `£${Math.round(value).toLocaleString("en-GB")}`, hint: `${plural(unsold.length, "unsold item")}, at suggested prices` },
         { label: "Items for sale", value: String(live.length), hint: `${plural(items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0), "listing")} across all sites` },
         { label: "Sold", value: `£${Math.round(revenue).toLocaleString("en-GB")}`, hint: plural(sold.length, "item") },
         { label: "Deal profit found", value: `£${Math.round(potential).toLocaleString("en-GB")}`, hint: `${plural(activeDeals.length, "open deal")}, ${plural(watches.length, "search", "searches")}` },
@@ -68,7 +79,7 @@ function DashboardInner() {
         {items.length ? (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{items.slice(0, 4).map((i) => <ItemCard key={i.id} item={i} />)}</div>
         ) : (
-          <EmptyState icon={Shirt} title="Add your first item" body="Upload a few photos. Vintify identifies it, prices it and writes listings for Vinted, eBay and Depop." action={<Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link>} />
+          <EmptyState icon={Shirt} title="Add your first item" body="Upload a few photos. Vintify works out what it is, prices it and writes listings for Vinted, eBay and Depop." action={<Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link>} />
         )}
       </section>
 
@@ -77,7 +88,7 @@ function DashboardInner() {
         {deals.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{deals.map((d) => <DealCard key={d.id} deal={d} />)}</div>
         ) : (
-          <EmptyState icon={Radar} title="No deals yet" body="Tell Vintify what you like to flip and it watches eBay for underpriced, misspelt and badly listed items." action={<Link href="/deals" className="btn-primary">Set up a search</Link>} />
+          <EmptyState icon={Radar} title="No deals yet" body="Tell Vintify what you'd like to buy and resell, and it looks for ones going cheap on eBay." action={<Link href="/deals" className="btn-primary">Set up a search</Link>} />
         )}
       </section>
     </div>
@@ -109,6 +120,6 @@ function TodoLink({ t }: { t: Todo }) {
 }
 
 export default async function Dashboard() {
-  const { user } = await pageUser();
-  return runAs(user, () => DashboardInner());
+  const { user, plan } = await pageUser();
+  return runAs(user, () => DashboardInner({ canList: plan.items > 0 }));
 }

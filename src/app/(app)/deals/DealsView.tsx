@@ -35,7 +35,7 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
     if (!res.ok) return setMsg(j.error);
     setWatches([j.watch, ...watches]);
     setForm({ ...form, query: "", max_price: "" });
-    setMsg(`Watching “${j.watch.name}”. Found ${j.found} deal${j.found === 1 ? "" : "s"}.${j.notes?.length ? " " + j.notes.join(" ") : ""}`);
+    setMsg(`Saved “${j.watch.name}”. Found ${j.found} deal${j.found === 1 ? "" : "s"}.${j.notes?.length ? " " + j.notes.join(" ") : ""}`);
     reload();
   }
   async function scan(w: Watch) {
@@ -61,26 +61,26 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Deal finder" subtitle="Vintify watches eBay for stock you can flip: underpriced, misspelt, badly listed and brand-new listings, scored by profit after fees and postage." />
+      <PageHeader title="Deal finder" subtitle="Tell Vintify what you want to buy and resell. It looks through eBay for ones going cheap and works out the profit." />
 
       <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <aside className="min-w-0 space-y-4">
           <form onSubmit={add} className="card space-y-3 p-5">
             <h2 className="font-semibold">New search</h2>
             <label className="block space-y-1">
-              <span className="label">What do you flip?</span>
+              <span className="label">What do you want to find?</span>
               <div className="relative"><Search className="absolute top-3 left-3 h-4 w-4 text-zinc-400" /><input className="input pl-9" placeholder="e.g. Ralph Lauren knit jumper" value={form.query} onChange={(e) => setForm({ ...form, query: e.target.value })} /></div>
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1"><span className="label">Max buy price £</span><input className="input" type="number" min={1} placeholder="Auto" value={form.max_price} onChange={(e) => setForm({ ...form, max_price: e.target.value })} /></label>
-              <label className="block space-y-1"><span className="label">Min profit £</span><input className="input" type="number" min={0} value={form.min_profit} onChange={(e) => setForm({ ...form, min_profit: e.target.value })} /></label>
+              <label className="block space-y-1"><span className="label">Most you&apos;ll pay £</span><input className="input" type="number" min={1} placeholder="Auto" value={form.max_price} onChange={(e) => setForm({ ...form, max_price: e.target.value })} /></label>
+              <label className="block space-y-1"><span className="label">Least profit £</span><input className="input" type="number" min={0} value={form.min_profit} onChange={(e) => setForm({ ...form, min_profit: e.target.value })} /></label>
             </div>
             <label className="flex items-center gap-2 text-sm text-zinc-700">
               <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={form.include_misspellings} onChange={(e) => setForm({ ...form, include_misspellings: e.target.checked })} />
-              Also search common misspellings
+              Include misspelt brands (fewer people find them)
             </label>
             <button className="btn-primary w-full" disabled={busy === "add" || form.query.trim().length < 3}>
-              {busy === "add" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Watch and scan now
+              {busy === "add" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Save and search now
             </button>
             {msg && <p className="rounded-lg bg-zinc-50 p-2 text-xs text-zinc-600">{msg}</p>}
           </form>
@@ -94,15 +94,15 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">{w.name}</div>
-                        <div className="text-xs text-zinc-500">≥ £{w.min_profit} profit{w.max_price ? ` · ≤ £${w.max_price}` : ""} · scanned {ago(w.last_scan_at)}</div>
+                        <div className="text-xs text-zinc-500">At least £{w.min_profit} profit{w.max_price ? `, up to £${w.max_price}` : ""} · checked {ago(w.last_scan_at)}</div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => scan(w)} className="btn-ghost btn-sm px-2" title="Scan now" disabled={busy === w.id}><RefreshCw className={`h-3.5 w-3.5 ${busy === w.id ? "animate-spin" : ""}`} /></button>
-                        <button onClick={() => remove(w)} className="btn-ghost btn-sm px-2" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => scan(w)} className="btn-ghost btn-sm px-2" title="Check now" aria-label="Check now" disabled={busy === w.id}><RefreshCw className={`h-3.5 w-3.5 ${busy === w.id ? "animate-spin" : ""}`} /></button>
+                        <button onClick={() => remove(w)} className="btn-ghost btn-sm px-2" title="Delete" aria-label="Delete this search"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                      <span className="text-zinc-400">Check by hand:</span>
+                      <span className="text-zinc-400">Look yourself on</span>
                       {(["vinted"] as const).map((p) => (
                         <a key={p} href={PLATFORM_RULES[p].searchUrl(w.query)} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{PLATFORM_RULES[p].name} ↗</a>
                       ))}
@@ -114,11 +114,11 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
           </div>
 
           <div className="rounded-2xl border border-zinc-200 bg-surface p-5 text-sm text-zinc-600">
-            <div className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand-600" /> How scanning works</div>
-            {!auto && <p className="mt-2">On Free, a saved search runs when you press its scan button, and each scan uses one of your 5 searches a week. <a href="/billing" className="font-medium text-brand-700 hover:underline">Pro</a> checks them every 30 minutes and alerts you.</p>}
-            <p className="mt-2">Searches run on Vintify&apos;s server through eBay&apos;s official API, so no browser tabs open and nothing breaks when a site changes.</p>
-            <p className="mt-2">Vintify&apos;s server never scrapes Vinted. Use the “check by hand” links, or {auto ? "" : "with Pro "}switch on <a href="/extension" className="font-medium text-brand-700 hover:underline">auto-search in the Chrome extension</a>: it checks these searches on Vinted in a background tab of your own browser every 30 minutes and saves the good deals here. Vinted doesn&apos;t allow automated browsing, so use it at your own risk.</p>
-            {!live && <p className="mt-2 flex gap-1.5 text-amber-700"><Info className="mt-0.5 h-4 w-4 shrink-0" /> Live eBay scanning isn&apos;t switched on yet, so no real deals will appear. Searches you add are saved and start running once eBay is connected. Meanwhile, use the search bar to look on Vinted and eBay yourself.</p>}
+            <div className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand-600" /> How this works</div>
+            {!auto && <p className="mt-2">On Free, a saved search runs when you press its check button, and each check uses one of your 5 searches a week. <a href="/billing" className="font-medium text-brand-700 hover:underline">Pro</a> checks them every 30 minutes and alerts you.</p>}
+            <p className="mt-2">Vintify searches eBay for you, even when your computer or phone is off.</p>
+            <p className="mt-2">Vintify can&apos;t search Vinted this way. Use the Vinted link under each search, or {auto ? "" : "with Pro "}switch on <a href="/extension" className="font-medium text-brand-700 hover:underline">auto-search in the Chrome extension</a>: it checks these searches on Vinted in a background tab of your own browser every 30 minutes and saves the good deals here. Vinted doesn&apos;t allow automated browsing, so use it at your own risk.</p>
+            {!live && <p className="mt-2 flex gap-1.5 text-amber-700"><Info className="mt-0.5 h-4 w-4 shrink-0" /> Searching eBay isn&apos;t switched on yet, so no real deals will appear. Searches you add are saved and start once it is. Meanwhile, use the search bar to look on Vinted and eBay yourself.</p>}
           </div>
         </aside>
 
@@ -141,12 +141,13 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
               </select>
             </div>
           </div>
+          <p className="text-xs text-zinc-600">Profit is an estimate if you resell on Vinted or Depop. eBay takes about 15% from business sellers, so expect less there. Always check the listing yourself before you buy.</p>
           {shown.length ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {shown.map((d) => <DealCard key={d.id} deal={d} onChange={(n) => setDeals(deals.map((x) => (x.id === n.id ? n : x)))} />)}
             </div>
           ) : (
-            <EmptyState icon={Radar} title={watches.length ? "No deals match" : "Start your first search"} body={watches.length ? "Try another filter, or scan again. New listings are checked every 30 minutes." : "Add a brand or item you know sells. Vintify works out what it resells for, then flags anything listed well below that."} />
+            <EmptyState icon={Radar} title={watches.length ? "No deals match" : "Start your first search"} body={watches.length ? "Try another filter, or check again later. Good deals can take a few days to turn up." : "Add a brand or item you know sells. Vintify works out what it resells for, then shows you anything going well below that. Not sure? Try “Carhartt jacket” or “Levi's 501”."} />
           )}
         </section>
       </div>
