@@ -2,15 +2,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { AlertTriangle, CalendarClock, Coins, Eye, ExternalLink, Heart, PackageCheck, PartyPopper, Plus, PoundSterling, RefreshCw, Send, Shirt, Store, Tag } from "lucide-react";
+import { AlertTriangle, Check, Eye, ExternalLink, Heart, PartyPopper, Plus, RefreshCw, Send, Shirt } from "lucide-react";
 import { AlertsButton } from "@/components/AlertsButton";
-import { EmptyState, PageHeader, StatCard } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import type { Board, BoardListing, BoardRow, Todo } from "@/lib/selling-board";
 import { PLATFORMS, type Platform } from "@/lib/types";
 
-const DOT: Record<Platform, string> = { vinted: "bg-teal-500", ebay: "bg-blue-500", depop: "bg-red-500" };
-const HEALTH = { new: "bg-zinc-100 text-zinc-600", check: "bg-sky-50 text-sky-700", ok: "bg-brand-50 text-brand-700", slow: "bg-amber-50 text-amber-800", repost: "bg-red-50 text-red-700" };
+/** Each site's ticket colour, the same as on the home page. */
+const PAPER: Record<Platform, string> = { vinted: "bg-vinted", ebay: "bg-ebay", depop: "bg-depop" };
+const HEALTH = { new: "text-zinc-600", check: "text-sky-700", ok: "text-brand-700", slow: "text-amber-800", repost: "text-red-700" };
 const TODO = {
   delist: { icon: AlertTriangle, c: "bg-red-50 text-red-700" },
   sold: { icon: PartyPopper, c: "bg-violet-50 text-violet-700" },
@@ -50,72 +51,82 @@ export default function SellingView({ board: b }: { board: Board }) {
     <div className="space-y-6 sm:space-y-8">
       <PageHeader title="Selling" subtitle="Everything you have up on Vinted, eBay and Depop." actions={<Link href="/new" className="btn-primary hidden sm:inline-flex"><Plus className="h-4 w-4" /> Add item</Link>} />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label="Listings up" value={String(total)} hint={PLATFORMS.map((p) => `${b.live[p]} ${name(p)}`).join(" · ")} icon={Tag} tone="sky" />
-        <StatCard label="Asking price" value={pounds(Math.round(b.asking))} hint={`${b.rows.length} item${b.rows.length === 1 ? "" : "s"} for sale`} icon={Coins} tone="brand" />
-        <StatCard label="Sold this month" value={pounds(Math.round(b.soldMonth.total))} hint={`${b.soldMonth.count} item${b.soldMonth.count === 1 ? "" : "s"}`} icon={PackageCheck} tone="violet" />
-        <StatCard label="To do" value={String(b.todo.length)} hint={b.todo.length ? "See the list below" : "All done"} icon={CalendarClock} tone="amber" />
+      <dl className="grid grid-cols-3 divide-x divide-zinc-200 rounded-2xl border border-zinc-200 bg-surface">
+        <Figure label="Sold this month" value={pounds(Math.round(b.soldMonth.total))} hint={`${b.soldMonth.count} item${b.soldMonth.count === 1 ? "" : "s"}`} />
+        <Figure label="For sale" value={pounds(Math.round(b.asking))} hint={`${b.rows.length} item${b.rows.length === 1 ? "" : "s"}`} />
+        <Figure label="Listings up" value={String(total)} hint={PLATFORMS.map((p) => `${b.live[p]} ${name(p)}`).join(", ")} />
+      </dl>
+      {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+
+      <div className="grid gap-x-8 gap-y-8 xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <section className="min-w-0 space-y-3">
+          <h2 className="text-lg font-semibold text-ink">To do {b.todo.length > 0 && <span className="font-normal text-zinc-500 tabular-nums">{b.todo.length}</span>}</h2>
+          {b.todo.length > 0 ? (
+            <div className="card divide-y divide-zinc-200">
+              {todo.map((t) => <TodoRow key={t.key} t={t} act={act} busy={working} />)}
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-surface p-4 text-sm text-zinc-700"><Check className="h-4 w-4 shrink-0 text-brand-700" /> All done. Anything that sells or needs reposting shows up here.</p>
+          )}
+          {b.todo.length > TODO_SHORT && <button className="btn-ghost" onClick={() => setAllTodo(!allTodo)}>{allTodo ? "Show less" : `Show all ${b.todo.length}`}</button>}
+        </section>
+
+        <aside className="space-y-3">
+          <h2 className="text-lg font-semibold text-ink">Best time to post</h2>
+          <ul className="space-y-1.5">
+            {b.best.map((t) => (
+              <li key={t.platform} className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3.5 text-sm text-ticket-ink ${PAPER[t.platform]}`}>
+                <span className="font-medium">{name(t.platform)}</span><b>{t.now ? "Now is good" : t.next}</b>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs leading-relaxed text-zinc-600">UK time. These are general selling tips, not figures from the sites.</p>
+        </aside>
       </div>
 
       <AlertsButton />
-      {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
-
-      {b.todo.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">To do</h2>
-          <div className="card divide-y divide-zinc-100">
-            {todo.map((t) => <TodoRow key={t.key} t={t} act={act} busy={working} />)}
-          </div>
-          {b.todo.length > TODO_SHORT && <button className="btn-ghost btn-sm" onClick={() => setAllTodo(!allTodo)}>{allTodo ? "Show less" : `Show all ${b.todo.length}`}</button>}
-        </section>
-      )}
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">For sale now</h2>
-          <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-zinc-200 bg-surface p-1 shadow-soft sm:w-fit">
+          <h2 className="text-lg font-semibold text-ink">For sale now</h2>
+          <div role="group" aria-label="Show one site" className="flex w-full gap-1 overflow-x-auto rounded-xl border border-zinc-200 bg-surface p-1 sm:w-fit">
             {(["all", ...PLATFORMS] as const).map((f) => (
-              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap ${filter === f ? "bg-brand-600 text-white shadow-soft" : "text-zinc-600 hover:bg-zinc-100"}`}>
-                {f === "all" ? "All" : name(f)} <span className={filter === f ? "text-white/75" : "text-zinc-400"}>{f === "all" ? b.rows.length : b.live[f]}</span>
+              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className={`min-h-10 flex-1 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 sm:min-h-8 ${filter === f ? (f === "all" ? "bg-field text-white" : `${PAPER[f]} text-ticket-ink`) : "text-zinc-700 hover:bg-zinc-100"}`}>
+                {f === "all" ? "All" : name(f)} <span className="tabular-nums">{f === "all" ? b.rows.length : b.live[f]}</span>
               </button>
             ))}
           </div>
         </div>
         {rows.length ? (
-          <div className="card divide-y divide-zinc-100">{rows.map((r) => <Row key={r.key} r={r} act={act} busy={working} />)}</div>
+          <div className="card divide-y divide-zinc-200">{rows.map((r) => <Row key={r.key} r={r} act={act} busy={working} />)}</div>
         ) : (
           <EmptyState icon={Shirt} title={filter === "all" ? "Nothing up for sale yet" : `Nothing on ${name(filter)} yet`} body="Post an item and mark it listed, or add your Vinted or Depop page below." action={<Link href="/inventory?status=ready" className="btn-primary">See items ready to post</Link>} />
         )}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card p-5">
-          <h2 className="flex items-center gap-2 font-semibold text-ink"><CalendarClock className="h-5 w-5 text-brand-600" /> Best time to post next</h2>
-          <ul className="mt-3 space-y-2 text-sm">
-            {b.best.map((t) => (
-              <li key={t.platform} className="flex items-center justify-between gap-3">
-                <Site p={t.platform} />
-                {t.now ? <b className="text-brand-700">Now is good</b> : <span className="text-zinc-700">{t.next}</span>}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-zinc-500">UK time. These are general selling tips, not figures from the sites.</p>
-        </section>
-        <section className="card p-5">
-          <h2 className="flex items-center gap-2 font-semibold text-ink"><Store className="h-5 w-5 text-brand-600" /> Where this comes from</h2>
-          <ul className="mt-3 space-y-3 text-sm text-zinc-700">
-            <li><Site p="ebay" /><p className="mt-0.5 text-zinc-500">{b.ebay === "on" ? "Connected. Vintify checks for sales about every 15 minutes." : b.ebay === "off" ? <>Not connected. <Link className="font-medium text-brand-700 underline" href="/settings">Connect eBay</Link> and Vintify spots sales by itself.</> : "eBay selling isn't switched on yet, so mark eBay sales yourself."}</p></li>
-            {(["vinted", "depop"] as const).map((p) => (
-              <li key={p}><Site p={p} /><p className="mt-0.5 text-zinc-500">{b.pages[p] ? `Your page was last read ${new Date(b.pages[p]!).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : <>On a computer, open your own {name(p)} page, click the green Vintify button and choose <b>Add my page to Selling</b>. <Link className="font-medium text-brand-700 underline" href="/extension">Get the extension</Link></>}</p></li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-ink">Where this comes from</h2>
+        <ul className="grid gap-x-8 gap-y-5 text-sm md:grid-cols-3">
+          <li><Site p="ebay" /><p className="mt-1.5 leading-relaxed text-zinc-600">{b.ebay === "on" ? "Connected. Vintify checks for sales about every 15 minutes." : b.ebay === "off" ? <>Not connected. <Link className="font-medium text-brand-700 underline" href="/settings">Connect eBay</Link> and Vintify spots sales by itself.</> : "eBay selling isn't switched on yet, so mark eBay sales yourself."}</p></li>
+          {(["vinted", "depop"] as const).map((p) => (
+            <li key={p}><Site p={p} /><p className="mt-1.5 leading-relaxed text-zinc-600">{b.pages[p] ? `Your page was last read ${new Date(b.pages[p]!).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : <>On a computer, open your own {name(p)} page, click the green Vintify button and choose <b>Add my page to Selling</b>. <Link className="font-medium text-brand-700 underline" href="/extension">Get the extension</Link></>}</p></li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
 
-const Site = ({ p }: { p: Platform }) => <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800"><span className={`h-2 w-2 rounded-full ${DOT[p]}`} />{name(p)}</span>;
+function Figure({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="min-w-0 px-3 py-3.5 sm:px-5 sm:py-4">
+      <dt className="text-xs text-zinc-600 sm:text-sm">{label}</dt>
+      <dd className="mt-0.5"><span className="block text-xl font-semibold text-ink tabular-nums sm:text-2xl">{value}</span><span className="block text-xs leading-snug text-zinc-600">{hint}</span></dd>
+    </div>
+  );
+}
+
+const Site = ({ p }: { p: Platform }) => <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800"><span className={`h-3.5 w-5 rounded-[3px] ${PAPER[p]}`} aria-hidden="true" />{name(p)}</span>;
 
 function Thumb({ src }: { src: string | null }) {
   return (
@@ -136,39 +147,40 @@ function TodoRow({ t, act, busy }: { t: Todo; act: Act; busy: boolean }) {
     : { h: "Ready to post", d: "The listing is written but it isn't up anywhere yet." };
   return (
     <div className="p-4">
-      <div className="flex gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 md:flex-nowrap">
         <Thumb src={t.image} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm text-zinc-500">{t.name}</div>
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink"><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${c}`}><Icon className="h-3.5 w-3.5" /></span>{text.h}</div>
-          <p className="mt-0.5 text-sm text-zinc-600">{text.d}</p>
-          {!selling && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {t.kind === "delist" && <>{t.url && <Open url={t.url} p={t.platform} />}<button className="btn-primary btn-sm" disabled={busy} onClick={() => act(t.key, `/api/items/${t.itemId}/platforms`, { platform: t.platform, action: "delisted" })}>I&apos;ve removed it</button></>}
-              {t.kind === "sold" && <><button className="btn-primary btn-sm" disabled={busy} onClick={() => setSelling(true)}>Yes, it sold</button><button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>No, I took it down</button></>}
-              {t.kind === "repost" && <>{t.itemId ? <Link className="btn-primary btn-sm" href={`/items/${t.itemId}`}>How to repost</Link> : <button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>I&apos;ve taken it down</button>}{t.url && <Open url={t.url} p={t.platform} />}</>}
-              {t.kind === "post" && <Link className="btn-primary btn-sm" href={`/items/${t.itemId}`}>Post it</Link>}
-            </div>
-          )}
-          {selling && t.kind === "sold" && <SoldForm sites={[{ platform: t.platform, price: t.price }]} busy={busy} onCancel={() => setSelling(false)} onSave={(_p, price) => act(t.key, `/api/page-listings/${t.pageId}`, { action: "sold", price })} />}
+        <div className="min-w-0 flex-1 basis-[60%] md:basis-0">
+          <div className="flex items-center gap-2 font-semibold text-ink"><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${c}`}><Icon className="h-3.5 w-3.5" /></span>{text.h}</div>
+          <div className="mt-0.5 truncate text-sm font-medium text-zinc-700">{t.name}</div>
+          <p className="text-sm text-zinc-600">{text.d}</p>
         </div>
+        {!selling && (
+          <div className="flex w-full gap-2 *:min-h-11 *:flex-1 md:w-auto md:shrink-0 md:*:min-h-9 md:*:flex-none">
+            {t.kind === "delist" && <>{t.url && <Open url={t.url} p={t.platform} />}<button className="btn-primary btn-sm" disabled={busy} onClick={() => act(t.key, `/api/items/${t.itemId}/platforms`, { platform: t.platform, action: "delisted" })}>I&apos;ve removed it</button></>}
+            {t.kind === "sold" && <><button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>No, I took it down</button><button className="btn-primary btn-sm" disabled={busy} onClick={() => setSelling(true)}>Yes, it sold</button></>}
+            {t.kind === "repost" && <>{t.url && <Open url={t.url} p={t.platform} />}{t.itemId ? <Link className="btn-ghost btn-sm" href={`/items/${t.itemId}`}>How to repost</Link> : <button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>I&apos;ve taken it down</button>}</>}
+            {t.kind === "post" && <Link className="btn-ghost btn-sm" href={`/items/${t.itemId}`}>Post it</Link>}
+          </div>
+        )}
       </div>
+      {selling && t.kind === "sold" && <SoldForm sites={[{ platform: t.platform, price: t.price }]} busy={busy} onCancel={() => setSelling(false)} onSave={(_p, price) => act(t.key, `/api/page-listings/${t.pageId}`, { action: "sold", price })} />}
     </div>
   );
 }
 
 function Row({ r, act, busy }: { r: BoardRow; act: Act; busy: boolean }) {
   const [selling, setSelling] = useState(false);
-  const title = <span className="line-clamp-2 text-sm font-semibold text-ink">{r.name}</span>;
+  const title = <span className="line-clamp-2 font-semibold text-ink">{r.name}</span>;
   return (
     <div className="p-4">
-      <div className="flex items-start gap-3">
+      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 xl:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,28rem)_auto]">
         <Thumb src={r.image} />
-        <div className="min-w-0 flex-1">
-          {r.itemId ? <Link href={`/items/${r.itemId}`} className="hover:underline">{title}</Link> : title}
-          <ul className="mt-1.5 space-y-1.5">{r.listings.map((l) => <ListingLine key={l.platform} l={l} />)}</ul>
-        </div>
-        {!selling && <button className="btn-ghost btn-sm shrink-0" disabled={busy} onClick={() => setSelling(true)}><PoundSterling className="h-3.5 w-3.5" /> Sold</button>}
+        <div className="min-w-0">{r.itemId ? <Link href={`/items/${r.itemId}`} className="hover:underline">{title}</Link> : title}</div>
+        <button className="btn-ghost btn-sm min-h-11 xl:order-last xl:min-h-9" disabled={busy || selling} onClick={() => setSelling(true)}>It sold</button>
+        {/* One column per site on wide screens, so a gap shows where an item isn't up yet. */}
+        <ul className="col-span-full grid grid-cols-2 gap-2 sm:grid-cols-3 xl:col-span-1">
+          {PLATFORMS.map((p) => { const l = r.listings.find((x) => x.platform === p); return l ? <Ticket key={p} l={l} /> : <li key={p} className="hidden h-[2.85rem] place-items-center rounded-[0.6rem] border border-dashed border-zinc-300 text-xs text-zinc-600 sm:grid">Not on {name(p)}</li>; })}
+        </ul>
       </div>
       {selling && <SoldForm sites={r.listings} busy={busy} onCancel={() => setSelling(false)} onSave={(platform, price) => r.itemId
         ? act(r.key, `/api/items/${r.itemId}/platforms`, { platform, action: "sold", price })
@@ -177,15 +189,25 @@ function Row({ r, act, busy }: { r: BoardRow; act: Act; busy: boolean }) {
   );
 }
 
-function ListingLine({ l }: { l: BoardListing }) {
+/** A listing as its price ticket, with how it's doing underneath. */
+function Ticket({ l }: { l: BoardListing }) {
+  const face = (
+    <>
+      <span className="min-w-0"><span className="block font-semibold">{name(l.platform)}</span>{l.listedAt && <span className="block text-xs whitespace-nowrap" suppressHydrationWarning>{daysUp(l.listedAt)}</span>}</span>
+      <span className="text-base font-bold tabular-nums">{l.price != null ? pounds(l.price) : ""}</span>
+    </>
+  );
+  const cls = `ticket ticket-sm ticket-${l.platform}`;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
-      {l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" className="hover:underline"><Site p={l.platform} /></a> : <Site p={l.platform} />}
-      {l.price != null && <span className="font-semibold text-zinc-800">{pounds(l.price)}</span>}
-      {l.listedAt && <span suppressHydrationWarning>{daysUp(l.listedAt)}</span>}
-      {l.views != null && <span className="inline-flex items-center gap-1" title="Views"><Eye className="h-3.5 w-3.5" />{l.views}</span>}
-      {l.likes != null && <span className="inline-flex items-center gap-1" title="Likes"><Heart className="h-3.5 w-3.5" />{l.likes}</span>}
-      {l.health && l.health.level !== "new" && <span title={l.health.detail} className={`badge ${HEALTH[l.health.level]}`}>{l.health.level === "check" ? "Add its views" : l.health.title}</span>}
+    <li className="min-w-0 text-xs">
+      {l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" className={cls} title={`Open on ${name(l.platform)}`}>{face}</a> : <span className={cls}>{face}</span>}
+      {(l.views != null || l.likes != null || (l.health && l.health.level !== "new")) && (
+        <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-zinc-600 tabular-nums">
+          {l.views != null && <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{l.views}<span className="sr-only"> views</span></span>}
+          {l.likes != null && <span className="inline-flex items-center gap-1"><Heart className="h-3.5 w-3.5" aria-hidden="true" />{l.likes}<span className="sr-only"> likes</span></span>}
+          {l.health && l.health.level !== "new" && <span title={l.health.detail} className={`font-medium ${HEALTH[l.health.level]}`}>{l.health.level === "check" ? "Add its views" : l.health.title}</span>}
+        </span>
+      )}
     </li>
   );
 }
@@ -199,13 +221,13 @@ function SoldForm({ sites, busy, onSave, onCancel }: { sites: { platform: Platfo
   return (
     <form className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-zinc-50 p-3" onSubmit={(e) => { e.preventDefault(); if (!bad) onSave(platform, value); }}>
       {sites.length > 1 && (
-        <label className="block"><span className="label">Sold on</span>
+        <label className="block"><span className="label mb-1 block">Sold on</span>
           <select className="input" value={platform} onChange={(e) => { const s = sites.find((x) => x.platform === e.target.value)!; setPlatform(s.platform); setPrice(s.price ? String(s.price) : ""); }}>
             {sites.map((s) => <option key={s.platform} value={s.platform}>{name(s.platform)}</option>)}
           </select>
         </label>
       )}
-      <label className="block"><span className="label">Sold for £</span><input className="input w-24" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={bad} /></label>
+      <label className="block"><span className="label mb-1 block">Sold for £</span><input className="input w-24" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={bad} /></label>
       <button className="btn-primary" disabled={busy || bad}>Mark sold</button>
       <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
     </form>
