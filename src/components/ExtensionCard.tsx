@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { EXTENSION_ZIP } from "@/lib/extension-version";
+import { EXTENSION_FILE, EXTENSION_ZIP } from "@/lib/extension-version";
 import { Check, Copy, Download, KeyRound, Loader2, Puzzle } from "lucide-react";
 
 export default function ExtensionCard({ appUrl }: { appUrl: string }) {
@@ -40,12 +40,12 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
             </p>
           </div>
         </div>
-        <a className="btn-ghost btn-sm shrink-0" href={EXTENSION_ZIP} download><Download className="h-4 w-4" /> Download</a>
+        <a className="btn-ghost btn-sm shrink-0" href={EXTENSION_ZIP} download={`${EXTENSION_FILE}.zip`}><Download className="h-4 w-4" /> Download</a>
       </div>
 
       <ol className="mt-4 list-decimal space-y-1 pl-9 text-sm text-zinc-600">
         <li>Download it, then right-click the zip and choose <b>Extract All</b>.</li>
-        <li>In Chrome, open <code className="rounded bg-zinc-100 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped <b>vintify-extension</b> folder (the one with <code className="rounded bg-zinc-100 px-1">manifest.json</code> inside).</li>
+        <li>In Chrome, open <code className="rounded bg-zinc-100 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the unzipped <b>{EXTENSION_FILE}</b> folder (the one with <code className="rounded bg-zinc-100 px-1">manifest.json</code> inside).</li>
         <li>Click the Vintify icon, then paste your address and the key below.</li>
       </ol>
 

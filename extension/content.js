@@ -662,7 +662,7 @@
     const { id } = await send({ type: "visitCheck" });
     if (!id) return;
     panel.classList.add("open");
-    set(`<div class="muted">Reading these results. You'll go back to Vintify in a moment…</div>`);
+    set(`<div class="muted">Reading these results. You'll go back to Vintify automatically in a few seconds, so there's nothing to click.</div>`);
     const result = await quickRead().catch(() => ({ ok: false }));
     const r = await send({ type: "visitDone", id, result });
     if (r.ok) return;

@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const status = (text, ok) => { $("status").textContent = text; $("status").className = ok ? "ok" : "bad"; };
 
+$("version").textContent = `Version ${chrome.runtime.getManifest().version}`;
 chrome.storage.local.get(["base", "key"]).then(({ base = "https://vintify.uk", key = "" }) => {
   $("base").value = base;
   $("key").value = key;

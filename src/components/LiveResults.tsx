@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshCw, ScanSearch, Shirt } from "lucide-react";
 import { REASON } from "./DealCard";
-import { EXTENSION_ZIP } from "@/lib/extension-version";
+import { EXTENSION_FILE, EXTENSION_VERSION, EXTENSION_ZIP, SEARCH_NEEDS } from "@/lib/extension-version";
 import { useVintedVisit, vintedUrl, vintedVisit } from "@/lib/extension-bridge";
 import type { MarketResult, MarketSearch, MarketSite } from "@/lib/market-search";
 
@@ -40,6 +40,7 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
   const [sort, setSort] = useState<Sort>("score");
   const [n, setN] = useState(0);
   const visit = useVintedVisit();
+  const needsExtension = visit.state === "missing" || visit.state === "old";
   const press = useRef(0);
   const [vinted, setVinted] = useState<{ busy: boolean; results: MarketResult[] | null; error: string }>({ busy: false, results: null, error: "" });
 
@@ -131,31 +132,41 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
           <a href={s.searchUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Open eBay</a>
         </div>
       ))}
-      {visit === "ready" && !error && (
+      {visit.state === "ready" && !error && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
           <div className="min-w-0 flex-1 basis-64" aria-live="polite">
-            {vinted.busy ? <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Waiting for the Vinted page…</p>
+            {vinted.busy ? <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Reading Vinted. You&apos;ll be brought back here in a few seconds…</p>
               : vinted.error ? <p className="flex items-center gap-2 text-amber-800"><AlertTriangle className="h-4 w-4 shrink-0" /> {vinted.error}</p>
               : vinted.results ? <p>{vinted.results.length ? "Vinted results added below." : "Vinted had no listings to read for this search."}</p>
-              : <p><b>Add Vinted results.</b> This opens Vinted, reads that one page and brings you back here.</p>}
+              : (
+                <>
+                  <p className="text-sm font-semibold">This brings Vinted results back to Vintify</p>
+                  <ol className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+                    <li><b>1.</b> Vinted opens in a new tab.</li>
+                    <li><b>2.</b> Vintify reads the results. Don&apos;t click anything.</li>
+                    <li><b>3.</b> You&apos;re brought back here in a few seconds, with the Vinted results added.</li>
+                  </ol>
+                </>
+              )}
             <p className="mt-1">Vinted sees this as your visit, and it may count reading the page as automated, so it isn&apos;t risk-free.</p>
           </div>
-          <a href={vintedUrl(q, Number(max) > 0 ? Number(max) : null)} target="_blank" rel="noreferrer" onClick={searchVinted} className="btn-primary btn-sm"><ExternalLink className="h-3.5 w-3.5" /> {vinted.results || vinted.error ? "Search Vinted again" : "Search Vinted"}</a>
+          <a href={vintedUrl(q, Number(max) > 0 ? Number(max) : null)} target="_blank" rel="noreferrer" onClick={searchVinted} className="btn-primary btn-sm"><ExternalLink className="h-3.5 w-3.5" /> {vinted.results || vinted.error ? "Search Vinted again" : "Search Vinted and come back"}</a>
         </div>
       )}
-      {visit === "missing" && (
+      {needsExtension && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0" /> To see Vinted results here, you need the new Vintify extension</p>
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0" /> {visit.state === "old" ? `Your Vintify extension is version ${visit.version}. Search needs ${SEARCH_NEEDS} or newer` : "This page can't find your Vintify extension"}</p>
+          {visit.state === "missing" && <p className="mt-1 text-xs">Just installed it? <button onClick={() => window.location.reload()} className="font-semibold underline">Refresh this page</button>. Otherwise:</p>}
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs">
-            <li><a href={EXTENSION_ZIP} download className="font-semibold underline">Download the new extension</a> and unzip it (right-click, <b>Extract All</b>).</li>
-            <li>In Chrome, go to <b>chrome://extensions</b> and turn on <b>Developer mode</b>. If an old Vintify is there, press <b>Remove</b>.</li>
-            <li>Click <b>Load unpacked</b> and pick the folder you just unzipped.</li>
-            <li>Come back here and refresh this page. A <b>Search Vinted</b> button will appear.</li>
+            <li><a href={EXTENSION_ZIP} download={`${EXTENSION_FILE}.zip`} className="font-semibold underline">Download version {EXTENSION_VERSION}</a> and unzip it (right-click, <b>Extract All</b>).</li>
+            <li>In Chrome, go to <b>chrome://extensions</b> and turn on <b>Developer mode</b>. Press <b>Remove</b> on every Vintify already there.</li>
+            <li>Click <b>Load unpacked</b> and pick the new <b>{EXTENSION_FILE}</b> folder, not an older one.</li>
+            <li>Check the Vintify box there says <b>{EXTENSION_VERSION}</b>, then come back and refresh this page.</li>
           </ol>
         </div>
       )}
       {(() => {
-        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay" && !(s.site === "vinted" && visit !== "missing")) ?? [];
+        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay" && !(s.site === "vinted" && !needsExtension)) ?? [];
         if (!closed.length) return null;
         return (
           <div className="rounded-2xl border border-zinc-200 bg-surface p-3 text-xs text-zinc-600">

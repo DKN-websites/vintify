@@ -4,6 +4,9 @@ import path from "path";
 import zlib from "zlib";
 
 const SRC = "extension", OUT = "public/vintify-extension.zip";
+const { version } = JSON.parse(fs.readFileSync(`${SRC}/manifest.json`, "utf8"));
+if (!fs.readFileSync("src/lib/extension-version.ts", "utf8").includes(`EXTENSION_VERSION = "${version}"`))
+  throw new Error(`extension/manifest.json is ${version}: set the same EXTENSION_VERSION in src/lib/extension-version.ts`);
 const files = [];
 (function walk(dir) {
   for (const f of fs.readdirSync(dir).sort()) {
@@ -36,4 +39,4 @@ end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeU
 end.writeUInt32LE(cenBuf.length, 12); end.writeUInt32LE(offset, 16);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, Buffer.concat([...parts, cenBuf, end]));
-console.log(`${OUT}: ${files.length} files`);
+console.log(`${OUT}: ${files.length} files, version ${version}`);

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vintify",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Fill Vinted and Depop listings from Vintify, check listings with the Fakeometer, score deals on the page you're viewing, read the views on your own listings, show your own listings on Vintify's Selling page, bring back a Vinted search you open from Vintify, sync sales, and (if you switch them on) watch your own pages for sales and auto-search your saved searches.",
   "icons": {
     "16": "icons/16.png",
@@ -21,7 +21,8 @@
   "permissions": [
     "storage",
     "alarms",
-    "notifications"
+    "notifications",
+    "scripting"
   ],
   "host_permissions": [
     "https://vintify.uk/*",
