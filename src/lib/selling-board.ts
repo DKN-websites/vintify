@@ -5,6 +5,7 @@ import { autoEndEbay } from "./ebay-sync";
 import { sellConfigured, sellConnected } from "./ebay";
 import { idFromUrl, itemName, type ExtPlatform } from "./extension";
 import { getItem, listItems, setPlatformStatus, type Item } from "./items";
+import { allTrends, recordStats, type Trend } from "./listing-stats";
 import { notify } from "./notify";
 import { PLATFORM_RULES } from "./platforms";
 import { BEST_TIMES, friendlyTime, goodTimeNow, listingHealth, nextBestTime, type HealthResult } from "./selling";
@@ -17,10 +18,10 @@ import { PLATFORMS, type Platform } from "./types";
  * page, read by the extension in their browser. The server never contacts Vinted or Depop. A sale
  * read off a page is always a question to the seller, never marked sold (or ended on eBay) by itself.
  */
-export interface PageEntry { id: string; title: string; price: number; url: string; image?: string | null; sold: boolean }
+export interface PageEntry { id: string; title: string; price: number; url: string; image?: string | null; sold: boolean; views?: number | null; likes?: number | null }
 interface PageRow {
   id: string; platform: ExtPlatform; external_id: string; item_id: string | null; title: string; price: number; url: string; image: string | null;
-  status: "live" | "sold" | "gone" | "removed"; ask: number; pos: number; listed_at: string | null; sold_at: string | null;
+  status: "live" | "sold" | "gone" | "removed"; ask: number; pos: number; listed_at: string | null; sold_at: string | null; views: number | null; likes: number | null;
 }
 
 const site = (p: Platform) => PLATFORM_RULES[p].name;
@@ -90,12 +91,16 @@ export function savePage(platform: ExtPlatform, profileUrl: string, entries: Pag
       }
       if (item) linked++;
       const liveInVintify = item?.platform_listings.some((p) => p.platform === platform && p.status === "live") ?? false;
+      if (!e.sold && (e.views != null || e.likes != null)) {
+        recordStats(platform, e.id, e.views ?? null, e.likes ?? null);
+        if (item && liveInVintify) db.prepare("UPDATE platform_listings SET views = COALESCE(?, views), likes = COALESCE(?, likes), stats_at = datetime('now') WHERE item_id = ? AND platform = ?").run(e.views ?? null, e.likes ?? null, item.id, platform);
+      }
       if (!prev) {
         const id = nanoid(10);
         const asks = e.sold && liveInVintify;
-        db.prepare(`INSERT INTO page_listings (id, user_id, platform, external_id, item_id, title, price, url, image, status, ask, pos, listed_at, sold_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${first ? "NULL" : "datetime('now')"}, NULL)`)
-          .run(id, uid(), platform, e.id, item?.id ?? null, e.title, e.price, e.url, e.image ?? null, e.sold ? "sold" : "live", asks ? 1 : 0, pos);
+        db.prepare(`INSERT INTO page_listings (id, user_id, platform, external_id, item_id, title, price, url, image, status, ask, pos, views, likes, listed_at, sold_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${first ? "NULL" : "datetime('now')"}, NULL)`)
+          .run(id, uid(), platform, e.id, item?.id ?? null, e.title, e.price, e.url, e.image ?? null, e.sold ? "sold" : "live", asks ? 1 : 0, pos, e.views ?? null, e.likes ?? null);
         if (!e.sold) added++;
         if (asks) ask({ id, title: e.title, item_id: item!.id }, "sold");
         return;
@@ -104,8 +109,8 @@ export function savePage(platform: ExtPlatform, profileUrl: string, entries: Pag
       // Once the seller has confirmed a sale or a removal, a "sold" label changes nothing.
       const newlySold = e.sold && (prev.status === "live" || (prev.status === "gone" && !!prev.ask));
       const status = e.sold ? (newlySold ? "sold" : prev.status) : "live";
-      db.prepare("UPDATE page_listings SET title = ?, price = ?, url = ?, image = COALESCE(?, image), item_id = COALESCE(?, item_id), status = ?, ask = ?, pos = ?, last_seen = datetime('now'), sold_at = CASE WHEN ? = 'live' THEN NULL ELSE sold_at END WHERE id = ?")
-        .run(e.title, e.price || prev.price, e.url, e.image ?? null, item?.id ?? null, status, newlySold ? 1 : e.sold ? prev.ask : 0, pos, status, prev.id);
+      db.prepare("UPDATE page_listings SET title = ?, price = ?, url = ?, image = COALESCE(?, image), item_id = COALESCE(?, item_id), status = ?, ask = ?, pos = ?, views = COALESCE(?, views), likes = COALESCE(?, likes), last_seen = datetime('now'), sold_at = CASE WHEN ? = 'live' THEN NULL ELSE sold_at END WHERE id = ?")
+        .run(e.title, e.price || prev.price, e.url, e.image ?? null, item?.id ?? null, status, newlySold ? 1 : e.sold ? prev.ask : 0, pos, e.views ?? null, e.likes ?? null, status, prev.id);
       if (newlySold) ask({ id: prev.id, title: e.title, item_id: item?.id ?? prev.item_id }, "sold");
     });
 
@@ -149,7 +154,7 @@ export async function answerPageListing(id: string, action: "sold" | "removed", 
 }
 
 // ---------------- the dashboard ----------------
-export interface BoardListing { platform: Platform; price: number | null; url: string | null; listedAt: string | null; views: number | null; likes: number | null; health: HealthResult | null }
+export interface BoardListing { platform: Platform; price: number | null; url: string | null; listedAt: string | null; views: number | null; likes: number | null; health: HealthResult | null; trend: Trend | null }
 export interface BoardRow { key: string; itemId: string | null; pageId: string | null; name: string; image: string | null; listings: BoardListing[] }
 export type Todo =
   | { kind: "delist"; key: string; name: string; image: string | null; itemId: string; platform: Platform; soldOn: Platform | null; url: string | null }
@@ -170,6 +175,8 @@ const ukMonth = (s: string | Date) => new Intl.DateTimeFormat("en-GB", { timeZon
 export function getBoard(now = new Date()): Board {
   const items = listItems();
   const pages = pageRows();
+  const trends = allTrends(now.getTime());
+  const trend = (p: Platform, id: string | null | undefined) => (id && trends.get(`${p}:${id}`)) || null;
   const rows: BoardRow[] = [], todo: Todo[] = [];
   const live: Record<Platform, number> = { vinted: 0, ebay: 0, depop: 0 };
   let asking = 0;
@@ -189,7 +196,7 @@ export function getBoard(now = new Date()): Board {
       const listedAt = l.listed_at ?? l.updated_at;
       const health = listingHealth(listedAt, l.views, l.likes, now);
       if (health.level === "repost") reposts.push({ kind: "repost", key: `r${i.id}${l.platform}`, name, image, itemId: i.id, pageId: null, platform: l.platform, detail: health.detail, url: l.url });
-      return { platform: l.platform, price: onPage?.price || i.listings?.find((d) => d.platform === l.platform)?.price || i.pricing?.suggested_price || null, url: l.url, listedAt, views: l.views, likes: l.likes, health };
+      return { platform: l.platform, price: onPage?.price || i.listings?.find((d) => d.platform === l.platform)?.price || i.pricing?.suggested_price || null, url: l.url, listedAt, views: l.views, likes: l.likes, health, trend: trend(l.platform, l.external_id ?? (l.url && l.platform !== "ebay" ? idFromUrl(l.platform, l.url) : null)) };
     });
     asking += Math.max(...listings.map((l) => l.price ?? 0));
     rows.push({ key: i.id, itemId: i.id, pageId: null, name, image, listings });
@@ -202,9 +209,9 @@ export function getBoard(now = new Date()): Board {
     if (r.status !== "live" || (r.item_id && (shown.has(r.item_id) || soldItems.has(r.item_id)))) continue;
     live[r.platform]++;
     asking += r.price;
-    const health = r.listed_at ? listingHealth(r.listed_at, null, null, now) : null;
+    const health = r.listed_at ? listingHealth(r.listed_at, r.views, r.likes, now) : null;
     if (health?.level === "repost") reposts.push({ kind: "repost", key: `r${r.id}`, name: r.title, image: r.image, itemId: null, pageId: r.id, platform: r.platform, detail: health.detail, url: r.url });
-    rows.push({ key: r.id, itemId: null, pageId: r.id, name: r.title, image: r.image, listings: [{ platform: r.platform, price: r.price || null, url: r.url, listedAt: r.listed_at, views: null, likes: null, health: health?.level === "check" ? null : health }] });
+    rows.push({ key: r.id, itemId: null, pageId: r.id, name: r.title, image: r.image, listings: [{ platform: r.platform, price: r.price || null, url: r.url, listedAt: r.listed_at, views: r.views, likes: r.likes, health: health?.level === "check" ? null : health, trend: trend(r.platform, r.external_id) }] });
   }
 
   const month = ukMonth(now);

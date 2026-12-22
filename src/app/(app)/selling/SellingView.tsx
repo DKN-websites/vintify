@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { AlertTriangle, Check, Eye, ExternalLink, Heart, PartyPopper, Plus, RefreshCw, Send, Shirt } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { AlertTriangle, Check, Eye, ExternalLink, Heart, PartyPopper, Plus, RefreshCw, Send, Shirt, TrendingDown, TrendingUp } from "lucide-react";
 import { AlertsButton } from "@/components/AlertsButton";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import type { Board, BoardListing, BoardRow, Todo } from "@/lib/selling-board";
+import type { Trend } from "@/lib/listing-stats";
 import { PLATFORMS, type Platform } from "@/lib/types";
 
 /** Each site's ticket colour, the same as on the home page. */
@@ -23,6 +24,11 @@ const pounds = (n: number) => `£${n.toLocaleString("en-GB", { minimumFractionDi
 const daysUp = (s: string) => { const d = Math.floor((Date.now() - new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z").getTime()) / 86400_000); return d <= 0 ? "Listed today" : `${d} day${d === 1 ? "" : "s"} up`; };
 const TODO_SHORT = 5;
 
+const SORTS = { newest: "Newest first", up: "Getting more views", down: "Getting fewer views" } as const;
+type Sort = keyof typeof SORTS;
+const is = (r: BoardRow, d: "up" | "down") => r.listings.some((l) => l.trend?.direction === d);
+const gained = (r: BoardRow) => r.listings.reduce((s, l) => s + (l.trend?.views ?? l.trend?.likes ?? 0), 0);
+
 type Act = (key: string, url: string, body: object) => void;
 
 export default function SellingView({ board: b }: { board: Board }) {
@@ -32,7 +38,16 @@ export default function SellingView({ board: b }: { board: Board }) {
   const [err, setErr] = useState("");
   const [allTodo, setAllTodo] = useState(false);
   const [refreshing, startRefresh] = useTransition();
-  const rows = filter === "all" ? b.rows : b.rows.filter((r) => r.listings.some((l) => l.platform === filter));
+  const [sort, setSort] = useState<Sort>("newest");
+  const onSite = filter === "all" ? b.rows : b.rows.filter((r) => r.listings.some((l) => l.platform === filter));
+  const rows = sort === "newest" ? onSite : [...onSite].sort((x, y) => Number(is(y, sort)) - Number(is(x, sort)) || (sort === "up" ? gained(y) - gained(x) : gained(x) - gained(y)));
+  const tracked = b.rows.some((r) => r.listings.some((l) => l.trend));
+  const up = b.rows.filter((r) => is(r, "up")).length, down = b.rows.filter((r) => is(r, "down")).length;
+  // New readings arrive while the page is open, so fetch them every few minutes.
+  useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) router.refresh(); }, 3 * 60_000);
+    return () => clearInterval(t);
+  }, [router]);
   const total = PLATFORMS.reduce((s, p) => s + b.live[p], 0);
   const todo = allTodo ? b.todo : b.todo.slice(0, TODO_SHORT);
   const working = !!busy || refreshing;
@@ -97,6 +112,14 @@ export default function SellingView({ board: b }: { board: Board }) {
             ))}
           </div>
         </div>
+        {tracked && (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-zinc-700">
+            <p>{up || down ? <>Compared with the day before, <b>{up}</b> {up === 1 ? "item is" : "items are"} getting more views and <b>{down}</b> {down === 1 ? "is" : "are"} getting fewer.</> : "Vintify is tracking your views. It needs about two days of readings to say what's going up or down."}</p>
+            <select className="input w-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort items">
+              {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+        )}
         {rows.length ? (
           <div className="card divide-y divide-zinc-200">{rows.map((r) => <Row key={r.key} r={r} act={act} busy={working} />)}</div>
         ) : (
@@ -205,10 +228,24 @@ function Ticket({ l }: { l: BoardListing }) {
         <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-1 text-zinc-600 tabular-nums">
           {l.views != null && <span className="inline-flex items-center gap-1"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{l.views}<span className="sr-only"> views</span></span>}
           {l.likes != null && <span className="inline-flex items-center gap-1"><Heart className="h-3.5 w-3.5" aria-hidden="true" />{l.likes}<span className="sr-only"> likes</span></span>}
+          {l.trend && <TrendText t={l.trend} />}
           {l.health && l.health.level !== "new" && <span title={l.health.detail} className={`font-medium ${HEALTH[l.health.level]}`}>{l.health.level === "check" ? "Add its views" : l.health.title}</span>}
         </span>
       )}
     </li>
+  );
+}
+
+/** How many views (or likes, when views aren't known) it picked up lately, and whether that's more or fewer than before. */
+function TrendText({ t }: { t: Trend }) {
+  const n = t.views ?? t.likes ?? 0;
+  const what = t.views != null ? "view" : "like";
+  const Icon = t.direction === "up" ? TrendingUp : t.direction === "down" ? TrendingDown : null;
+  const more = t.direction === "up" ? "More than the day before" : t.direction === "down" ? "Fewer than the day before" : t.direction === "same" ? "About the same as the day before" : "Not enough readings to compare yet";
+  return (
+    <span title={more} className={`inline-flex items-center gap-1 ${t.direction === "up" ? "font-medium text-brand-700" : t.direction === "down" ? "font-medium text-amber-800" : ""}`}>
+      {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}+{n} {what}{n === 1 ? "" : "s"} in {t.hours >= 24 ? "a day" : `${t.hours}h`}{(t.direction === "up" || t.direction === "down") && `, was ${t.previous}`}<span className="sr-only">. {more}</span>
+    </span>
   );
 }
 

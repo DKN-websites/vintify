@@ -3,7 +3,7 @@
 // Rules it follows (so your accounts stay safe):
 //  - Does nothing until you click the Vintify button, except auto-search, instant search and the Selling watcher if you switch them on.
 //  - Auto-search (off by default): the extension opens one of your saved searches in a background
-//    tab, this script scrolls it slowly like a person, reads the listings on screen and the tab closes.
+//    tab, this script scrolls it slowly, reads the listings on screen and the tab closes.
 //  - Instant search (off by default): when you search on Vintify, the extension opens that search
 //    in a background tab, this script reads the first page of results and the tab closes.
 //  - Never makes extra requests to Vinted or Depop beyond the page itself.
@@ -515,6 +515,15 @@
     const likes = num([/(\d[\d,.]*)\s+(?:favourites?|favorites?|likes?|people like this)\b/i, /\b(?:favourites?|favorites?|likes?)\s*:?\s*(\d[\d,.]*)/i]) ?? aria(/(\d+)\s*(?:favourites?|favorites?|likes?)/i);
     return { views, likes };
   }
+  async function readListingStats() {
+    for (let i = 0; i < 8; i++) {
+      const s = readStats();
+      if (s.views != null) return { ok: true, ...s };
+      if (askedForCheck()) return { ok: false, blocked: true };
+      await pause(700, 700);
+    }
+    return { ok: true, ...readStats() };
+  }
   function sendStats() {
     const { views, likes } = readStats();
     const lk = PLATFORM === "vinted" ? "Favourites" : "Likes";
@@ -524,7 +533,7 @@
         <label style="flex:1" class="muted">${lk}<input id="sl" type="search" inputmode="numeric" value="${likes ?? ""}" /></label>
       </div>
       <button class="btn primary" data-go>Send to Vintify</button>${back()}
-      <div class="note">Only works on your own listing, once you've marked it listed in Vintify with this link.</div>`);
+      <div class="note">Only works on your own listing, once it's on your Selling page.</div>`);
     wireBack();
     body.querySelector("[data-go]").onclick = async () => {
       const n = (id) => { const v = body.querySelector(id).value.replace(/\D/g, ""); return v === "" ? null : +v; };
@@ -550,11 +559,24 @@
   }
   // Only a short label that says exactly "Sold", so a title or a "Sold" tab above the listings doesn't count.
   const soldLabel = (card) => (card.innerText || "").length < 400 && [...card.querySelectorAll("*")].some((e) => !e.children.length && /^sold$/i.test(e.textContent.trim()));
+  // Views and likes shown on a listing's card. Views only appear on your own listings, if at all.
+  function cardStats(card) {
+    const text = (card.innerText || "").replace(/\u00a0/g, " ");
+    if (text.length >= 400) return { views: null, likes: null };
+    const n = (m) => (m ? parseInt(m[1].replace(/[,.]/g, ""), 10) : null);
+    const views = n(text.match(/(?:^|\n|·|\s)(\d[\d,.]*)\s+views?\b/i));
+    let likes = n(text.match(/(?:^|\n|·|\s)(\d[\d,.]*)\s+(?:favourites?|favorites?|likes?)\b/i));
+    if (likes == null) {
+      const heart = card.querySelector('[data-testid*="favourite" i], [data-testid*="favorite" i], button[aria-label*="favourite" i], button[aria-label*="like" i]');
+      if (heart) likes = n(`${heart.innerText || ""} ${heart.getAttribute("aria-label") || ""}`.match(/(\d[\d,.]*)/)) ?? 0; // a heart with no number means none
+    }
+    return { views, likes };
+  }
   function readMine() {
     const seller = PLATFORM === "depop" ? location.pathname.split("/")[1].toLowerCase() : null;
     return itemAnchors()
       .filter(([href]) => !seller || new URL(href).pathname.toLowerCase().startsWith(`/products/${seller}-`)) // skip suggestions from other shops
-      .map(([href, a]) => { const { card, listing } = readCard(href, a); return { ...listing, sold: soldLabel(card) }; })
+      .map(([href, a]) => { const { card, listing } = readCard(href, a); return { ...listing, ...cardStats(card), sold: soldLabel(card) }; })
       .filter((l) => l.title && (l.price > 0 || l.sold));
   }
   // Scrolls to the bottom so every listing loads. In a background tab the page may stop loading
@@ -601,7 +623,8 @@
   // ======================================================================
   const pause = (min, max) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
   async function autoRead() {
-    // Scroll down a few screens at a relaxed pace so the newest listings load, like someone skimming.
+    if (askedForCheck()) return { ok: false, blocked: true };
+    // Scroll down a few screens slowly so the newest listings load.
     const steps = 3 + Math.floor(Math.random() * 3);
     for (let i = 0; i < steps; i++) {
       window.scrollBy({ top: Math.round(window.innerHeight * (0.6 + Math.random() * 0.5)), behavior: "smooth" });
@@ -628,7 +651,7 @@
     || /captcha|verify (that )?you are (a )?human|are you a (robot|human)|access denied|unusual (traffic|activity)|just a moment/i.test(`${document.title} ${(document.body?.innerText || "").slice(0, 2000)}`);
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-    const job = { autoread: autoRead, quickread: quickRead, mypageread: readWholePage }[msg?.type];
+    const job = { autoread: autoRead, quickread: quickRead, mypageread: readWholePage, statsread: readListingStats }[msg?.type];
     if (!job) return false;
     job().then(reply, (e) => reply({ ok: false, error: String(e) }));
     return true;

@@ -123,7 +123,7 @@ export default function DealsView({ initialWatches, initialDeals, live, initialQ
 
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            {(["all", "underpriced", "misspelt", "poor_listing", "new"] as const).map((f) => (
+            {(["all", "underpriced", "price_drop", "misspelt", "poor_listing", "new"] as const).map((f) => (
               <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${filter === f ? "bg-brand-600 text-white" : "bg-surface text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"}`}>
                 {f === "all" ? `All deals · ${deals.filter((d) => d.status !== "dismissed").length}` : REASON[f].label}
               </button>

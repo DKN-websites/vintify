@@ -1,6 +1,7 @@
 import { PLATFORM_RULES } from "./platforms";
 import { PLATFORMS, type Comparable, type ItemAttributes, type PricingResult } from "./types";
 
+import { isMatch } from "./relevance";
 import { demoAllowed, requireLive } from "./mode";
 
 export const EBAY_ENV = process.env.EBAY_ENV?.trim() === "sandbox" ? "api.sandbox.ebay.com" : "api.ebay.com";
@@ -102,7 +103,10 @@ async function ebayComparables(q: string): Promise<Comparable[]> {
 
 /** Median asking price for a query, discounted toward sold prices. Used by the deal finder. */
 export async function estimateResale(q: string): Promise<{ value: number; count: number }> {
-  const prices = (await ebayComparables(q)).map((c) => c.price).sort((a, b) => a - b);
+  const found = await ebayComparables(q);
+  // Value it from the same kind of item, when there are enough of them.
+  const same = found.filter((c) => isMatch(q, c.title));
+  const prices = (same.length >= 4 ? same : found).map((c) => c.price).sort((a, b) => a - b);
   if (prices.length < 4) return { value: 0, count: prices.length };
   const q1 = quantile(prices, 0.25), q3 = quantile(prices, 0.75), iqr = q3 - q1;
   const kept = prices.filter((p) => p >= q1 - 1.5 * iqr && p <= q3 + 1.5 * iqr);

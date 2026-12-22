@@ -6,7 +6,8 @@ import { getUser, type User } from "./users";
 import { getItem, listItems, setPlatformStatus, type Item } from "./items";
 import { autoEndEbay } from "./ebay-sync";
 import { ebayEnabled, estimateResale } from "./pricing";
-import { insertDeal, listWatches, score, type DealReason } from "./deals";
+import { isMatch } from "./relevance";
+import { dealAlert, insertDeal, listWatches, score, type DealReason } from "./deals";
 import { notify } from "./notify";
 import { absUrl } from "./url";
 import type { Condition, Platform } from "./types";
@@ -180,7 +181,7 @@ export function watchesForAutoSearch() {
 export async function autoSearchResults(platform: ExtPlatform, watchId: string, listings: SeenListing[]) {
   const w = listWatches().find((x) => x.id === watchId);
   if (!w) return { saved: 0, deals: [] as { title: string; price: number; profit: number; score: number; url: string }[] };
-  const inRange = listings.filter((l) => l.price > 0 && (!w.max_price || l.price <= w.max_price));
+  const inRange = listings.filter((l) => l.price > 0 && (!w.max_price || l.price <= w.max_price) && isMatch(w.query, l.title, l.brand));
   const { results } = await scoreListings(platform, inRange);
   const byId = new Map(inRange.map((l) => [l.id, l]));
   const fresh = [];
@@ -192,12 +193,14 @@ export async function autoSearchResults(platform: ExtPlatform, watchId: string, 
       watch_id: w.id, source: platform, external_id: externalId, title: l.title, price: l.price, shipping: 0, currency: "GBP",
       url: l.url, image: l.image ?? null, est_resale: r.est_resale, est_profit: r.profit, score: r.score, reasons: r.reasons, listed_at: null,
     });
-    if (added) fresh.push({ externalId, title: l.title, price: l.price, profit: r.profit, score: r.score, est: r.est_resale, url: l.url });
+    if (added) fresh.push({ kind: added, externalId, title: l.title, price: l.price, profit: r.profit, score: r.score, est: r.est_resale, url: l.url });
   }
   fresh.sort((a, b) => b.score - a.score);
   const site = platform === "vinted" ? "Vinted" : "Depop";
-  for (const d of fresh.filter((x) => x.score >= 60).slice(0, 3))
-    notify("deal", `£${d.profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${d.price.toFixed(2)} on ${site}, resells for about £${d.est.toFixed(0)}. Found by auto-search for “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.externalId)}`, `deal:${d.externalId}`);
+  for (const d of fresh.filter((x) => x.score >= 60).slice(0, 3)) {
+    const a = dealAlert(d.kind, { external_id: d.externalId, price: d.price, est_profit: d.profit, title: d.title });
+    notify("deal", a.title, `£${d.price.toFixed(2)} on ${site}, resells for about £${d.est.toFixed(0)}. Found by auto-search for “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.externalId)}`, a.key);
+  }
   db.prepare("UPDATE watches SET last_scan_at = datetime('now') WHERE id = ? AND user_id = ?").run(w.id, uid());
   return { saved: fresh.length, deals: fresh.map(({ title, price, profit, score, url }) => ({ title, price, profit, score, url })) };
 }
