@@ -1,15 +1,16 @@
 import crypto from "crypto";
 import { nanoid } from "nanoid";
 import { db } from "./db";
-import { PLANS, type Plan, type PlanId } from "./plans";
-import { runAs, uid } from "./context";
+import { EARLY_PRO, FREE, PLANS, type PaidPlanId, type Plan } from "./plans";
+import { runAs } from "./context";
 
 export interface User {
   id: string; email: string; created_at: string; is_admin: number;
-  plan: PlanId | null; plan_status: string | null; period_end: string | null;
+  plan: PaidPlanId | null; plan_status: string | null; period_end: string | null;
   stripe_customer_id: string | null; stripe_subscription_id: string | null;
+  early_pro: number;                     // subscribed to Pro before weekly limits, so keeps the monthly ones
 }
-const COLS = "id, email, created_at, is_admin, plan, plan_status, period_end, stripe_customer_id, stripe_subscription_id";
+const COLS = "id, email, created_at, is_admin, plan, plan_status, period_end, stripe_customer_id, stripe_subscription_id, early_pro";
 
 // ---------- passwords (scrypt, salted) ----------
 export function hashPassword(pw: string) {
@@ -61,21 +62,24 @@ export function setPassword(userId: string, password: string) {
 }
 
 // ---------- plans ----------
-/** Statuses that unlock the app. "comp" is free access the owner granted from the Admin page (not billed). */
-const PAYING = new Set(["active", "trialing", "past_due", "comp"]);
 const BILLED = new Set(["active", "trialing", "past_due"]);
+/** "comp" is free Pro the owner granted from the Admin page (not billed). */
 export const isComp = (u: Pick<User, "plan_status">) => u.plan_status === "comp";
-/** The plan a user can use right now. The owner (admin) always gets Pro for free. */
-export function activePlan(u: Pick<User, "is_admin" | "plan" | "plan_status">): Plan | null {
-  if (u.is_admin) return PLANS.pro;
-  return u.plan && u.plan_status && PAYING.has(u.plan_status) ? PLANS[u.plan] : null;
+/** Paying through Stripe right now. */
+export const isPaying = (u: User): u is User & { plan: PaidPlanId } => !u.is_admin && !!u.plan && !!u.plan_status && BILLED.has(u.plan_status);
+/** The plan a user can use right now: Free unless they pay or were given Pro. The owner (admin) gets the biggest one. */
+export function activePlan(u: User): Plan {
+  if (u.is_admin) return EARLY_PRO;
+  if (isComp(u)) return PLANS.pro;
+  if (!isPaying(u)) return FREE;
+  return u.plan === "pro" && u.early_pro ? EARLY_PRO : PLANS[u.plan];
 }
 
-export function setSubscription(userId: string, s: { plan: PlanId | null; status: string | null; periodEnd: string | null; customerId?: string | null; subscriptionId?: string | null }) {
+export function setSubscription(userId: string, s: { plan: PaidPlanId | null; status: string | null; periodEnd: string | null; customerId?: string | null; subscriptionId?: string | null }) {
   db.prepare(
-    `UPDATE users SET plan = ?, plan_status = ?, period_end = ?, stripe_customer_id = COALESCE(?, stripe_customer_id),
+    `UPDATE users SET early_pro = CASE WHEN ? = 'pro' THEN early_pro ELSE 0 END, plan = ?, plan_status = ?, period_end = ?, stripe_customer_id = COALESCE(?, stripe_customer_id),
        stripe_subscription_id = CASE WHEN ? THEN NULL ELSE COALESCE(?, stripe_subscription_id) END WHERE id = ?`
-  ).run(s.plan, s.status, s.periodEnd, s.customerId ?? null, s.subscriptionId === null ? 1 : 0, s.subscriptionId ?? null, userId);
+  ).run(s.plan, s.plan, s.status, s.periodEnd, s.customerId ?? null, s.subscriptionId === null ? 1 : 0, s.subscriptionId ?? null, userId);
 }
 
 /** Owner only: give or take away free Pro access. Never touches someone who is paying through Stripe. */
@@ -88,20 +92,9 @@ export function setFreeAccess(userId: string, on: boolean): "ok" | "paying" {
   return "ok";
 }
 
-// ---------- usage ----------
-const month = () => new Date().toISOString().slice(0, 7);
-export function itemsUsedThisMonth(userId = uid()) {
-  return (db.prepare("SELECT items FROM usage WHERE user_id = ? AND month = ?").get(userId, month()) as { items: number } | undefined)?.items ?? 0;
-}
-export function countItemUse(userId = uid()) {
-  db.prepare("INSERT INTO usage (user_id, month, items) VALUES (?, ?, 1) ON CONFLICT(user_id, month) DO UPDATE SET items = items + 1").run(userId, month());
-}
-
-/** Runs fn once for every user who has an active plan (background jobs). */
-export async function forEachActiveUser(fn: (u: User, plan: Plan) => Promise<unknown>) {
+/** Runs fn once for every user (background jobs). */
+export async function forEachUser(fn: (u: User, plan: Plan) => Promise<unknown>) {
   for (const u of listUsers()) {
-    const plan = activePlan(u);
-    if (!plan) continue;
-    await runAs(u, () => fn(u, plan)).catch((e) => console.error(`[vintify] job failed for ${u.id}:`, e));
+    await runAs(u, () => fn(u, activePlan(u))).catch((e) => console.error(`[vintify] job failed for ${u.id}:`, e));
   }
 }

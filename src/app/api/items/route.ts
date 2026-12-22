@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { createItem, listItems } from "@/lib/items";
 import { TOO_BIG, uploadTooBig } from "@/lib/photo";
-import { itemsUsedThisMonth } from "@/lib/users";
+import { noneLeft } from "@/lib/allowance";
 
 export const runtime = "nodejs";
 
@@ -11,8 +11,8 @@ export const GET = withUser(async () => {
 });
 
 export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
-  if (plan && itemsUsedThisMonth() >= plan.itemsPerMonth)
-    return NextResponse.json({ error: `You've used all ${plan.itemsPerMonth} items on ${plan.name} this month.${plan.id === "base" ? " Upgrade to Pro for 150 a month." : " Your allowance resets on the 1st."}`, upgrade: plan.id === "base" }, { status: 402 });
+  const refused = noneLeft("item", plan);
+  if (refused) return refused;
   if (uploadTooBig(req)) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
   const form = await req.formData();
   const files = form.getAll("photos").filter((f): f is File => f instanceof File).slice(0, 12);

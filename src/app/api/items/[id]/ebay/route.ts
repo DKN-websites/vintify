@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
+import { needsPro } from "@/lib/allowance";
 import { aspectsFor, EbayError, endListing, publishListing, sellConnected, suggestCategories } from "@/lib/ebay";
 import { ebayEnabled } from "@/lib/pricing";
 import { parseEbayId } from "@/lib/ebay-sync";
@@ -35,7 +36,9 @@ export const GET = withUser(async (req: Request, { params }: Ctx) => {
 });
 
 /** Publish (or update) the eBay listing. */
-export const POST = withUser(async (req: Request, { params }: Ctx) => {
+export const POST = withUser(async (req: Request, { params }: Ctx, _user, plan) => {
+  const refused = needsPro(plan, "Posting to eBay");
+  if (refused) return refused;
   const blocked = notReady(true);
   if (blocked) return blocked;
   const item = getItem((await params).id);

@@ -6,6 +6,10 @@
 export const demoAllowed = () => process.env.NODE_ENV !== "production" || process.env.VINTIFY_DEMO === "1";
 
 export class NotReadyError extends Error {}
+/** The AI service can't answer: out of credit, a bad key, overloaded or unreachable. */
+export class AiUnavailableError extends NotReadyError {
+  constructor() { super("AI is unavailable right now. This didn't use any of your allowance. Please try again later."); }
+}
 export function requireLive(what: string): never {
   throw new NotReadyError(`${what} isn't switched on yet. Please try again later.`);
 }

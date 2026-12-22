@@ -1,6 +1,6 @@
 import Stripe from "stripe";
-import { PLANS, isPlanId, type PlanId } from "./plans";
-import { findUserByCustomer, getUser, setSubscription, type User } from "./users";
+import { PLANS, isPaidPlanId, type PaidPlanId } from "./plans";
+import { findUserByCustomer, getUser, isPaying, setSubscription, type User } from "./users";
 
 /**
  * Stripe subscriptions. Checkout takes the payment, the Customer Portal lets people change card,
@@ -16,14 +16,14 @@ function stripe() {
   return (client ??= new Stripe(process.env.STRIPE_SECRET_KEY));
 }
 
-const LOOKUP: Record<PlanId, string> = { base: "vintify_base_monthly", pro: "vintify_pro_monthly" };
-const priceCache = new Map<PlanId, string>();
+const LOOKUP: Record<PaidPlanId, string> = { base: "vintify_base_monthly", pro: "vintify_pro_monthly" };
+const priceCache = new Map<PaidPlanId, string>();
 
 /**
  * The Stripe price for a plan: STRIPE_PRICE_BASE / STRIPE_PRICE_PRO if set, otherwise the price
  * with our lookup key, created (with its product) the first time it's needed.
  */
-async function priceFor(plan: PlanId): Promise<string> {
+async function priceFor(plan: PaidPlanId): Promise<string> {
   const env = plan === "base" ? process.env.STRIPE_PRICE_BASE : process.env.STRIPE_PRICE_PRO;
   if (env) return env;
   const hit = priceCache.get(plan);
@@ -31,9 +31,14 @@ async function priceFor(plan: PlanId): Promise<string> {
   const s = stripe();
   const found = await s.prices.list({ lookup_keys: [LOOKUP[plan]], active: true, limit: 1 });
   let id = found.data[0]?.id;
-  if (!id) {
-    const p = PLANS[plan];
-    const product = await s.products.create({ name: `Vintify ${p.name}`, description: p.features.slice(0, 3).join(" · "), metadata: { plan } });
+  const p = PLANS[plan];
+  const description = p.features.slice(0, 3).join(" · ");
+  if (id) {
+    // Checkout shows this text, so keep it matching what the plan includes now.
+    const productId = found.data[0].product as string;
+    await s.products.update(productId, { description }).catch((e) => console.error("[vintify] couldn't update the plan description in Stripe", e));
+  } else {
+    const product = await s.products.create({ name: `Vintify ${p.name}`, description, metadata: { plan } });
     const price = await s.prices.create({
       product: product.id, currency: "gbp", unit_amount: p.pricePence, recurring: { interval: "month" },
       lookup_key: LOOKUP[plan], metadata: { plan },
@@ -44,10 +49,10 @@ async function priceFor(plan: PlanId): Promise<string> {
   return id;
 }
 
-function planFromPrice(price: Stripe.Price | string | null | undefined): PlanId | null {
+function planFromPrice(price: Stripe.Price | string | null | undefined): PaidPlanId | null {
   if (!price || typeof price === "string") return null;
   const m = price.metadata?.plan ?? (price.lookup_key === LOOKUP.base ? "base" : price.lookup_key === LOOKUP.pro ? "pro" : null);
-  if (isPlanId(m)) return m;
+  if (isPaidPlanId(m)) return m;
   if (price.id === process.env.STRIPE_PRICE_BASE) return "base";
   if (price.id === process.env.STRIPE_PRICE_PRO) return "pro";
   return null;
@@ -64,7 +69,7 @@ async function customerFor(user: User): Promise<string> {
  * Starts a subscription (Stripe Checkout URL), or switches plan on an existing one in place,
  * with the price difference prorated. Returns where to send the browser.
  */
-export async function startCheckout(user: User, plan: PlanId, origin: string): Promise<{ url: string }> {
+export async function startCheckout(user: User, plan: PaidPlanId, origin: string): Promise<{ url: string }> {
   if (demoBilling()) {
     setSubscription(user.id, { plan, status: "active", periodEnd: new Date(Date.now() + 30 * 86400_000).toISOString() });
     return { url: "/billing?status=success&demo=1" };
@@ -116,7 +121,7 @@ function syncSubscription(sub: Stripe.Subscription, userIdHint?: string | null) 
   const user = (userIdHint && getUser(userIdHint)) || (sub.metadata?.vintify_user && getUser(sub.metadata.vintify_user)) || findUserByCustomer(customerId);
   if (!user) return null;
   const item = sub.items.data[0];
-  const plan = planFromPrice(item?.price) ?? (isPlanId(sub.metadata?.plan) ? sub.metadata.plan : null);
+  const plan = planFromPrice(item?.price) ?? (isPaidPlanId(sub.metadata?.plan) ? sub.metadata.plan : null);
   const ended = sub.status === "canceled" || sub.status === "incomplete_expired";
   setSubscription(user.id, {
     plan: ended ? null : plan,
@@ -155,5 +160,5 @@ export async function handleWebhook(raw: string, signature: string | null) {
 
 /** Monthly recurring revenue across paying users, in pence (admin page). */
 export function mrrPence(users: User[]) {
-  return users.filter((u) => !u.is_admin && u.plan && u.plan_status && ["active", "trialing", "past_due"].includes(u.plan_status)).reduce((s, u) => s + PLANS[u.plan!].pricePence, 0);
+  return users.filter(isPaying).reduce((s, u) => s + PLANS[u.plan].pricePence, 0);
 }

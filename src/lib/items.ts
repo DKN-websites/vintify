@@ -3,7 +3,7 @@ import path from "path";
 import { nanoid } from "nanoid";
 import { db, UPLOAD_DIR } from "./db";
 import { uid } from "./context";
-import { countItemUse } from "./users";
+import { recordUse } from "./allowance";
 import { AI_CALLS_PER_ITEM } from "./plans";
 import { enhancePhoto } from "./enhance";
 import { MAX_PHOTO_MB, toReadable, UNREADABLE } from "./photo";
@@ -85,7 +85,7 @@ export async function createItem(files: File[]): Promise<{ item: Item; skipped: 
   db.transaction(() => {
     db.prepare("INSERT INTO items (id, user_id) VALUES (?, ?)").run(id, uid());
     photos.forEach((p, pos) => db.prepare("INSERT INTO photos (id, item_id, position, original_file, enhanced_file) VALUES (?, ?, ?, ?, ?)").run(p.pid, id, pos, p.orig, p.enh));
-    countItemUse();
+    recordUse("item", id);
   })();
   return { item: getItem(id)!, skipped };
 }

@@ -21,7 +21,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     const j = res.data;
     if (!res.ok) { setErr(res.error); setBusy(false); return; }
     const next = params.get("next");
-    window.location.href = signup ? (j.admin ? "/dashboard" : `/billing${plan ? `?plan=${encodeURIComponent(plan)}` : ""}`)
+    window.location.href = signup ? (plan === "pro" && !j.admin ? "/billing?plan=pro" : "/dashboard")
       : next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   }
 
@@ -30,7 +30,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-7">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-ink">{signup ? "Create your account" : "Welcome back"}</h1>
-        <p className="mt-1 text-sm text-zinc-500">{signup ? "Then pick Base or Pro. Cancel any time." : "Sign in to Vintify."}</p>
+        <p className="mt-1 text-sm text-zinc-500">{signup ? (plan === "pro" ? "Next you’ll pay for Pro. Cancel any time." : "Free to start, no card needed.") : "Sign in to Vintify."}</p>
       </div>
       <div>
         <label className="label" htmlFor="email">Email</label>

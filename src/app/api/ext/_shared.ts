@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 import { isExtPlatform, userForExtKey, type ExtPlatform } from "@/lib/extension";
 import { activePlan, type User } from "@/lib/users";
+import type { Plan } from "@/lib/plans";
 import { runAs } from "@/lib/context";
 import { safely } from "@/lib/auth";
 
@@ -15,15 +16,14 @@ export const listingSchema = z.object({
   size: z.string().max(50).nullish(),
 });
 
-type Handler<C> = (req: Request, ctx: C, user: User) => Promise<Response> | Response;
+type Handler<C> = (req: Request, ctx: C, user: User, plan: Plan) => Promise<Response> | Response;
 
-/** Extension routes: the key identifies the user; they need an active plan. Runs as that user. */
+/** Extension routes: the key identifies the user. Runs as that user. */
 export function withExt<C = unknown>(handler: Handler<C>) {
   return async (req: Request, ctx: C) => {
     const user = userForExtKey(req);
     if (!user) return Response.json({ error: "Extension key missing or out of date. Create a new one in Vintify → Settings." }, { status: 401 });
-    if (!activePlan(user)) return Response.json({ error: "Your Vintify plan isn't active. Choose a plan in Vintify → Billing." }, { status: 402 });
-    return runAs(user, () => safely(() => handler(req, ctx, user)));
+    return runAs(user, () => safely(() => handler(req, ctx, user, activePlan(user))));
   };
 }
 

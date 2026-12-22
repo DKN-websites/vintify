@@ -14,7 +14,7 @@ function ago(iso: string | null) {
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 }
 
-export default function DealsView({ initialWatches, initialDeals, live, initialQuery = "" }: { initialWatches: Watch[]; initialDeals: Deal[]; live: boolean; initialQuery?: string }) {
+export default function DealsView({ initialWatches, initialDeals, live, auto, initialQuery = "" }: { initialWatches: Watch[]; initialDeals: Deal[]; live: boolean; auto: boolean; initialQuery?: string }) {
   const [watches, setWatches] = useState(initialWatches);
   const [deals, setDeals] = useState(initialDeals);
   const [filter, setFilter] = useState<DealReason | "all">("all");
@@ -115,8 +115,9 @@ export default function DealsView({ initialWatches, initialDeals, live, initialQ
 
           <div className="rounded-2xl border border-zinc-200 bg-surface p-5 text-sm text-zinc-600">
             <div className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand-600" /> How scanning works</div>
-            <p className="mt-2">Searches run on Vintify&apos;s server every 30 minutes (Pro) or 3 hours (Base) through eBay&apos;s official API, so no browser tabs open and nothing breaks when a site changes.</p>
-            <p className="mt-2">Vintify&apos;s server never scrapes Vinted. Use the “check by hand” links, or switch on <a href="/extension" className="font-medium text-brand-700 hover:underline">auto-search in the Chrome extension</a>: it checks these searches on Vinted in a background tab of your own browser every 30 minutes and saves the good deals here. Vinted doesn&apos;t allow automated browsing, so use it at your own risk.</p>
+            {!auto && <p className="mt-2">On Free, a saved search runs when you press its scan button, and each scan uses one of your 5 searches a week. <a href="/billing" className="font-medium text-brand-700 hover:underline">Pro</a> checks them every 30 minutes and alerts you.</p>}
+            <p className="mt-2">Searches run on Vintify&apos;s server through eBay&apos;s official API, so no browser tabs open and nothing breaks when a site changes.</p>
+            <p className="mt-2">Vintify&apos;s server never scrapes Vinted. Use the “check by hand” links, or {auto ? "" : "with Pro "}switch on <a href="/extension" className="font-medium text-brand-700 hover:underline">auto-search in the Chrome extension</a>: it checks these searches on Vinted in a background tab of your own browser every 30 minutes and saves the good deals here. Vinted doesn&apos;t allow automated browsing, so use it at your own risk.</p>
             {!live && <p className="mt-2 flex gap-1.5 text-amber-700"><Info className="mt-0.5 h-4 w-4 shrink-0" /> Live eBay scanning isn&apos;t switched on yet, so no real deals will appear. Searches you add are saved and start running once eBay is connected. Meanwhile, use the search bar to look on Vinted and eBay yourself.</p>}
           </div>
         </aside>

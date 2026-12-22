@@ -1,7 +1,7 @@
 import { aiEnabled } from "@/lib/ai";
 import { ebayEnabled } from "@/lib/pricing";
 import { pageUser } from "@/lib/auth";
-import { itemsUsedThisMonth } from "@/lib/users";
+import { usageRows } from "@/lib/allowance";
 import { Sidebar } from "@/components/Sidebar";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, plan } = await pageUser();
   const account = {
-    email: user.email, plan: user.is_admin ? "Owner (Pro)" : plan!.name, planId: user.is_admin ? "owner" : plan!.id,
-    used: itemsUsedThisMonth(user.id), limit: plan!.itemsPerMonth, admin: !!user.is_admin,
+    email: user.email, plan: user.is_admin ? "Owner (Pro)" : plan.name, planId: user.is_admin ? "owner" : plan.id,
+    usage: usageRows(plan, user.id), admin: !!user.is_admin,
   };
   return (
     <div className="min-h-screen">

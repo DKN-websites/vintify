@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { ExternalLink, Radar, Search, Shirt } from "lucide-react";
 import { pageUser, runAs } from "@/lib/auth";
 import { liveSearchHidden } from "@/lib/phone";
+import { canSearch, outOfSearches } from "@/lib/allowance";
+import type { Plan } from "@/lib/plans";
 import { listItems } from "@/lib/items";
 import { listDeals } from "@/lib/deals";
 import { ebayEnabled } from "@/lib/pricing";
@@ -24,7 +26,7 @@ const SITES = [
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (hay: string, q: string) => { const h = hay.toLowerCase(); return words(q).every((w) => h.includes(w)); };
 
-function SearchInner({ q, phone }: { q: string; phone: boolean }) {
+function SearchInner({ q, phone, plan }: { q: string; phone: boolean; plan: Plan }) {
   const items = q ? listItems().filter((i) => {
     const a = i.attributes;
     const text = [a?.brand, a?.model_name, a?.item_type, a?.colour, a?.size, a?.material, a?.era, a?.category, ...(a?.style_keywords ?? []), ...(i.listings ?? []).map((l) => `${l.title} ${l.description}`)].join(" ");
@@ -41,7 +43,12 @@ function SearchInner({ q, phone }: { q: string; phone: boolean }) {
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Search className="h-4 w-4" /> Type a brand, item or style, like “Ralph Lauren knit” or “Nike tech fleece”.</div>
       ) : (
         <>
-          {!phone && <LiveResults key={q} q={q} />}
+          {!phone && (canSearch(plan, q) ? <LiveResults key={q} q={q} counted={plan.searches != null} /> : (
+            <div className="card flex flex-wrap items-center gap-4 p-5">
+              <p className="min-w-0 flex-1 basis-64 text-zinc-700">{outOfSearches(plan)}</p>
+              <Link href="/billing" className="btn-primary">See plans</Link>
+            </div>
+          ))}
 
           {!phone && <section className="space-y-3">
             <h2 className="text-lg font-semibold text-ink">Open the sites yourself</h2>
@@ -55,8 +62,8 @@ function SearchInner({ q, phone }: { q: string; phone: boolean }) {
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
               <Radar className="h-5 w-5 shrink-0" />
-              <span className="min-w-0 flex-1">Want Vintify to keep checking eBay and Vinted for cheap “{q}” and alert you?{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
-              <Link href={`/deals?q=${encodeURIComponent(q)}`} className="btn-primary btn-sm">Watch this search</Link>
+              <span className="min-w-0 flex-1">Want Vintify to keep checking eBay and Vinted for cheap “{q}” and alert you?{plan.scanMinutes == null && " That’s part of Pro."}{!ebayEnabled() && " (Starts working once eBay is connected.)"}</span>
+              <Link href={plan.scanMinutes == null ? "/billing" : `/deals?q=${encodeURIComponent(q)}`} className="btn-primary btn-sm">{plan.scanMinutes == null ? "See plans" : "Watch this search"}</Link>
             </div>
           </section>}
 
@@ -80,8 +87,8 @@ function SearchInner({ q, phone }: { q: string; phone: boolean }) {
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { user } = await pageUser();
+  const { user, plan } = await pageUser();
   const q = ((await searchParams).q ?? "").trim().slice(0, 100);
   const phone = await liveSearchHidden();
-  return runAs(user, () => SearchInner({ q, phone }));
+  return runAs(user, () => SearchInner({ q, phone, plan }));
 }

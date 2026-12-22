@@ -29,7 +29,8 @@ const SEARCHED: MarketSite[] = ["ebay", "vinted"];
  * Live results on one screen. The server searches eBay; Vinted is searched by the user's own
  * extension, if they have it and switched instant search on.
  */
-export function LiveResults({ q }: { q: string }) {
+export function LiveResults({ q, counted = false }: { q: string; counted?: boolean }) {
+  const router = useRouter();
   const [data, setData] = useState<MarketSearch | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -48,7 +49,7 @@ export function LiveResults({ q }: { q: string }) {
     fetch(`/api/market-search?${u}`).then(async (r) => {
       const j = await r.json().catch(() => ({ error: "Something went wrong. Please try again." }));
       if (!live) return;
-      if (!r.ok) { setError(j.error ?? "Something went wrong."); setData(null); } else setData(j);
+      if (!r.ok) { setError(j.error ?? "Something went wrong."); setData(null); } else { setData(j); if (counted) router.refresh(); } // refresh updates "searches used" in the sidebar
     }).catch(() => live && setError("No connection. Check your signal and try again.")).finally(() => live && setLoading(false));
     return () => { live = false; };
     // max is applied when the user presses Apply (n changes), not on every keystroke

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
+import { refundSearch, spendSearch } from "@/lib/allowance";
 import { listDeals } from "@/lib/deals";
 import { quickFake, searchMarkets, worthOutOf10, type MarketResult, type MarketSite } from "@/lib/market-search";
 
@@ -10,7 +11,7 @@ const recent = new Map<string, number[]>();
 const PER_MINUTE = 12;
 
 /** Live search for the Search page. */
-export const GET = withUser(async (req: Request, _ctx, user) => {
+export const GET = withUser(async (req: Request, _ctx, user, plan) => {
   const p = new URL(req.url).searchParams;
   const q = (p.get("q") ?? "").trim().slice(0, 100);
   if (q.length < 2) return NextResponse.json({ error: "Type at least 2 letters." }, { status: 400 });
@@ -21,6 +22,8 @@ export const GET = withUser(async (req: Request, _ctx, user) => {
   const mine = (recent.get(user.id) ?? []).filter((t) => now - t < 60_000);
   if (mine.length >= PER_MINUTE) return NextResponse.json({ error: "That's a lot of searches. Wait a minute and try again." }, { status: 429 });
   recent.set(user.id, [...mine, now]);
+  const refused = spendSearch(plan, q);
+  if (refused) return refused;
 
   const maxPrice = max > 0 ? max : null;
   const found = await searchMarkets(q, { maxPrice, sites: sites.length ? sites : undefined });
@@ -45,5 +48,6 @@ export const GET = withUser(async (req: Request, _ctx, user) => {
     return n ? { ...s, count: s.count + n } : s;
   });
   const results = [...found.results, ...fromExt].sort((a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score);
+  if (!sources.some((s) => s.ok || s.count)) refundSearch(q);
   return NextResponse.json({ ...found, results, sources });
 });

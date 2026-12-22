@@ -10,4 +10,4 @@ export const POST = withUser(async (req: Request, _ctx, user) => {
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
-}, { plan: false });
+});
