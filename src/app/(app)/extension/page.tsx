@@ -1,5 +1,5 @@
 import { Zap, Bot, Download, PencilLine, Radar, ScanSearch, RefreshCw, MonitorSmartphone, BellRing, Store } from "lucide-react";
-import { EXTENSION_ZIP } from "@/lib/extension-version";
+import { EXTENSION_FILE, EXTENSION_VERSION, EXTENSION_ZIP } from "@/lib/extension-version";
 import ExtensionCard from "@/components/ExtensionCard";
 import { PageHeader } from "@/components/ui";
 
@@ -36,10 +36,10 @@ export default function ExtensionPage() {
         <h2 className="flex items-center gap-2 font-semibold text-ink"><Download className="h-5 w-5 text-brand-600" /> Install it in 2 minutes</h2>
         <ol className="mt-4 grid gap-x-10 gap-y-4 md:grid-cols-2">
           {[
-            <>Click <a href={EXTENSION_ZIP} download className="font-semibold text-brand-700 underline">Download the extension</a>.</>,
-            <>Find <b>vintify-extension.zip</b> in your Downloads. Right-click it and choose <b>Extract All</b> (Mac: double-click it).</>,
+            <>Click <a href={EXTENSION_ZIP} download={`${EXTENSION_FILE}.zip`} className="font-semibold text-brand-700 underline">Download the extension</a> (version {EXTENSION_VERSION}).</>,
+            <>Find <b>{EXTENSION_FILE}.zip</b> in your Downloads. Right-click it and choose <b>Extract All</b> (Mac: double-click it).</>,
             <>In Chrome, go to <code className="rounded bg-zinc-100 px-1">chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</>,
-            <>Click <b>Load unpacked</b> and choose the extracted <b>vintify-extension</b> folder. The window only shows folders, so it may look empty inside: just click <b>Select Folder</b>.</>,
+            <>Click <b>Load unpacked</b> and choose the extracted <b>{EXTENSION_FILE}</b> folder. If an older Vintify is there, press <b>Remove</b> on it first. The window only shows folders, so it may look empty inside: just click <b>Select Folder</b>.</>,
             <>Click the puzzle piece in Chrome&apos;s toolbar and <b>pin</b> Vintify.</>,
             <>Create your key below, click the green V icon, paste your address and key, and click <b>Save and test</b>.</>,
           ].map((step, i) => (

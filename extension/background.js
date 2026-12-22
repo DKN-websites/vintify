@@ -183,6 +183,13 @@ chrome.notifications.onClicked.addListener(async (id) => {
 const ensureAlarm = async () => { if ((await autoSettings()).enabled && !(await chrome.alarms.get(ALARM))) schedule(); };
 chrome.runtime.onStartup.addListener(ensureAlarm);
 chrome.runtime.onInstalled.addListener(ensureAlarm);
+// Vintify tabs that were already open notice a new install or update without being refreshed.
+chrome.runtime.onInstalled.addListener(async () => {
+  const { base } = await config();
+  const urls = [...new Set([...VINTIFY, ...(base ? [base] : [])])].map((b) => `${new URL(b).origin}/*`);
+  for (const t of await chrome.tabs.query({ url: urls }).catch(() => []))
+    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["bridge.js"] }).catch(() => {});
+});
 
 async function autoSet({ settings }) {
   const before = await autoSettings();
