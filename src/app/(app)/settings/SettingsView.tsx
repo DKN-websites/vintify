@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, CircleAlert, ExternalLink, Loader2, LogOut, Plug, Puzzle, ShieldCheck } from "lucide-react";
 import { jsonBody, send, type Sent } from "@/lib/send";
 import { PageHeader } from "@/components/ui";
+import { ChangePassword } from "./ChangePassword";
 
 interface Status {
   configured: boolean; connected: boolean; username: string | null; postcode: string;
@@ -119,6 +120,8 @@ export default function SettingsView({ ai, ebayKeys, email, planName, admin, app
           <Row ok={Boolean(appUrl)} label="Public address">{appUrl ? <a className="inline-flex items-center gap-1 text-brand-700 hover:underline" href={appUrl}>{appUrl} <ExternalLink className="h-3.5 w-3.5" /></a> : "Set APP_URL (for example https://vintify.uk) so eBay can fetch your photos."}</Row>
         </div>
       </section>}
+
+      <ChangePassword />
 
       <section className="card flex flex-wrap items-center justify-between gap-4 p-6">
         <div className="flex min-w-0 items-center gap-3">

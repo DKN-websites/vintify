@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE, verifySession } from "./session";
+import { COOKIE, issuedAt, verifySession } from "./session";
 import { activePlan, getUser, type User } from "./users";
 import { runAs } from "./context";
 import { NotReadyError } from "./mode";
@@ -12,10 +12,13 @@ function cookieFrom(req: Request) {
   return m ? decodeURIComponent(m.slice(COOKIE.length + 1)) : null;
 }
 
-export async function userFromRequest(req: Request): Promise<User | null> {
-  const id = await verifySession(cookieFrom(req));
-  return id ? getUser(id) : null;
+async function userFor(cookie: string | null | undefined): Promise<User | null> {
+  const id = await verifySession(cookie);
+  const user = id ? getUser(id) : null;
+  return user && issuedAt(cookie!) >= user.password_changed_at ? user : null;
 }
+
+export const userFromRequest = (req: Request) => userFor(cookieFrom(req));
 
 /** Unexpected errors become a JSON 500 (with the message only for "not switched on yet" errors). */
 export async function safely(fn: () => Promise<Response> | Response): Promise<Response> {
@@ -44,15 +47,13 @@ export function withUser<C = unknown, R extends Request = Request>(handler: Hand
 
 /** For server components: the signed-in user, or a redirect to sign in. */
 export async function pageUser(): Promise<{ user: User; plan: Plan }> {
-  const id = await verifySession((await cookies()).get(COOKIE)?.value);
-  const user = id ? getUser(id) : null;
+  const user = await userFor((await cookies()).get(COOKIE)?.value);
   if (!user) redirect("/login");
   return { user, plan: activePlan(user) };
 }
 
 export async function optionalUser(): Promise<User | null> {
-  const id = await verifySession((await cookies()).get(COOKIE)?.value);
-  return id ? getUser(id) : null;
+  return userFor((await cookies()).get(COOKIE)?.value);
 }
 
 export { runAs };

@@ -10,7 +10,7 @@ import { COOKIE, sessionConfigured, verifySession } from "@/lib/session";
  * Everything else needs a signed-in user; plan checks happen in the pages and API routes.
  */
 const PUBLIC = [
-  /^\/$/, /^\/login$/, /^\/signup$/, /^\/terms$/, /^\/privacy$/,
+  /^\/$/, /^\/login$/, /^\/signup$/, /^\/terms$/, /^\/privacy$/, /^\/forgot$/, /^\/reset$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/,
   /^\/api\/auth\//, /^\/api\/files\//, /^\/api\/health$/, /^\/api\/jobs$/,
   /^\/api\/ebay\/account-deletion$/, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/api\/ext\//, /^\/api\/stripe\/webhook$/,
 ];

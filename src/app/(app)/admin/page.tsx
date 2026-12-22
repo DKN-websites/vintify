@@ -5,6 +5,8 @@ import { activePlan, isComp, isPaying, listUsers } from "@/lib/users";
 import { usageRows } from "@/lib/allowance";
 import { Figures, PageHeader } from "@/components/ui";
 import { proOpen } from "@/lib/pro-sales";
+import { launchItems } from "@/lib/launch";
+import { CheckCircle2, CircleAlert } from "lucide-react";
 import { ProSalesSwitch } from "./ProSalesSwitch";
 import { ResetButton } from "./ResetButton";
 import { FreeAccessButton } from "./FreeAccessButton";
@@ -30,6 +32,18 @@ export default async function Admin() {
         { label: "Monthly revenue", value: `£${(mrrPence(users) / 100).toFixed(2)}` },
       ]} />
       <ProSalesSwitch open={proOpen()} />
+      <section className="card p-5 sm:p-6">
+        <h2 className="font-semibold text-ink">Before you take payments</h2>
+        <p className="mt-1 text-sm text-zinc-600">Settings go in Railway, under Variables. Never share a key with anyone.</p>
+        <ul className="mt-3 divide-y divide-zinc-100">
+          {launchItems().map((i) => (
+            <li key={i.label} className="flex items-start gap-3 py-3">
+              {i.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" aria-label="Done" /> : <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" aria-label="To do" />}
+              <span className="min-w-0"><span className="block text-sm font-medium text-ink">{i.label}</span>{!i.ok && <span className="block text-sm break-words text-zinc-600">{i.todo}</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-zinc-100 text-left text-xs text-zinc-500">

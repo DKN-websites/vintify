@@ -1,14 +1,23 @@
-const attempts = new Map<string, { n: number; until: number }>();
-const ipOf = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
+/**
+ * Brakes on guessing passwords and mass sign-ups, kept in memory (the site runs as one copy).
+ * Cloudflare says who is really asking; the first address in x-forwarded-for can be made up by the visitor.
+ */
+const hits = new Map<string, { n: number; until: number }>();
 
-/** Simple per-IP brake: 5 failures locks that IP out for 5 minutes. */
-export function limited(req: Request) {
-  const a = attempts.get(ipOf(req));
-  return !!a && a.until > Date.now();
+export const ipOf = (req: Request) =>
+  req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "local";
+
+/** True once `key` has been counted `max` times in the current window. */
+export function over(key: string, max: number) {
+  const h = hits.get(key);
+  return !!h && h.until > Date.now() && h.n >= max;
 }
-export function failed(req: Request) {
-  const ip = ipOf(req);
-  const n = (attempts.get(ip)?.n ?? 0) + 1;
-  attempts.set(ip, { n, until: n >= 5 ? Date.now() + 5 * 60_000 : 0 });
+export function count(key: string, minutes: number) {
+  const now = Date.now();
+  if (hits.size > 5000) for (const [k, h] of hits) if (h.until <= now) hits.delete(k);
+  const h = hits.get(key);
+  if (h && h.until > now) h.n++;
+  else hits.set(key, { n: 1, until: now + minutes * 60_000 });
 }
-export const succeeded = (req: Request) => attempts.delete(ipOf(req));
+export const clear = (key: string) => hits.delete(key);
+export const TOO_MANY = "Too many attempts. Try again in a few minutes.";

@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { optionalUser } from "@/lib/auth";
 import { FREE, PRO, gbp } from "@/lib/plans";
 import { proOpen } from "@/lib/pro-sales";
+import { contactEmail, traderAddress, traderName } from "@/lib/site";
 
 const NAV = [["#how", "How it works"], ["#deals", "Deal finder"], ["#pricing", "Pricing"], ["#faq", "Questions"]];
 
@@ -20,9 +21,9 @@ const DEALS: { title: string; kind: GarmentKind; price: string; profit: string; 
 
 const FAQ = [
   ["How much does it cost?", `Searching is free, ${FREE.searches} times a week. Pro is ${gbp(PRO.pricePence)} a month and lets you list ${PRO.items} items and run ${PRO.checks} Fakeometer checks a week, with unlimited searches. You can cancel any time from your billing page.`],
-  ["Does Vintify post to Vinted and Depop for me?", "eBay listings go live in one click through eBay's official API. Vinted and Depop have no public API and ban bots, so the Vintify browser extension fills their sell forms for you and you press Post yourself. That keeps your accounts safe."],
+  ["Does Vintify post to Vinted and Depop for me?", "eBay listings go live in one click through eBay's official API. Vinted and Depop have no public API and ban bots, so the Vintify browser extension fills their sell forms for you and you press Post yourself."],
   ["Where do prices come from?", "Live comparable listings from eBay's official API, with outliers removed and a discount applied because asking prices run above sale prices. One-click searches let you check Vinted and Depop yourself."],
-  ["Is the deal finder a scraper?", "No. It uses eBay's official search API on a schedule, so nothing breaks when a website changes and nothing breaks the rules. For Vinted it gives you ready-made searches, and the optional auto-search in the browser extension checks them for you in your own browser."],
+  ["Could using Vintify get my Vinted account blocked?", "The deal finder searches eBay through its official API. Vinted and Depop don't allow automated tools, and the browser extension reads their pages when you ask it to. Auto-search and Watch my pages open pages by themselves, so they carry the most risk and stay off unless you switch them on. Either site could limit or block an account for this, so it's your choice. We're not connected to Vinted or Depop."],
   ["Will enhanced photos misrepresent my items?", "No. Colour corrections are capped and nothing on the garment is edited, so stains, pilling and fading stay visible. Buyers get what they see."],
 ];
 
@@ -119,10 +120,10 @@ export default async function Landing() {
         </section>
 
         <section className="mx-auto grid max-w-6xl gap-x-14 gap-y-5 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-2">
-          <h2 className="font-display text-3xl leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-ink sm:text-5xl">Built to keep your seller accounts safe</h2>
+          <h2 className="font-display text-3xl leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-ink sm:text-5xl">You stay in control of every post</h2>
           <div className="max-w-[62ch] space-y-4 text-lg leading-relaxed text-zinc-700">
             <p>Vintify uses eBay&apos;s official APIs, and never scrapes Vinted or Depop from its servers.</p>
-            <p>The browser extension never posts for you. Its optional auto-search runs slowly in your own browser, only if you switch it on. You stay in control of every post.</p>
+            <p>The browser extension never posts for you. Vinted and Depop don&apos;t allow automated tools, so reading their pages with it carries some risk to your account. The parts that run by themselves are off until you switch them on.</p>
           </div>
         </section>
 
@@ -174,8 +175,10 @@ export default async function Landing() {
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
             <Link href="/terms" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Terms</Link>
             <Link href="/privacy" className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Privacy</Link>
+            {contactEmail() && <a href={`mailto:${contactEmail()}`} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">Contact</a>}
             <span>Vintify is not affiliated with Vinted, eBay or Depop.</span>
           </div>
+          {traderName() && <p className="w-full text-white/80">Vintify is run by {[traderName(), traderAddress()].filter(Boolean).join(", ")}.</p>}
         </div>
       </footer>
     </div>

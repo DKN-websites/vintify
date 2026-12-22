@@ -102,7 +102,19 @@ async function ebayComparables(q: string): Promise<Comparable[]> {
 }
 
 /** Median asking price for a query, discounted toward sold prices. Used by the deal finder. */
+const resaleCache = new Map<string, { at: number; value: number; count: number }>();
 export async function estimateResale(q: string): Promise<{ value: number; count: number }> {
+  // Every customer shares one daily limit of eBay calls, and values move slowly, so each is reused for up to 6 hours.
+  const key = q.trim().toLowerCase().replace(/\s+/g, " ");
+  const hit = resaleCache.get(key);
+  if (hit && Date.now() - hit.at < 6 * 3600_000) return { value: hit.value, count: hit.count };
+  const est = await workOutResale(q);
+  if (resaleCache.size > 2000) resaleCache.clear();
+  resaleCache.set(key, { at: Date.now(), ...est });
+  return est;
+}
+
+async function workOutResale(q: string): Promise<{ value: number; count: number }> {
   const found = await ebayComparables(q);
   // Value it from the same kind of item, when there are enough of them.
   const same = found.filter((c) => isMatch(q, c.title));

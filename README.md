@@ -97,6 +97,10 @@ Plans live in `src/lib/plans.ts` and limits are enforced in `src/lib/allowance.t
 
 - **Owner**: the account whose email matches `VINTIFY_ADMIN_EMAIL` gets Pro for free and the Admin page (accounts, subscribers, monthly revenue). Data created before accounts existed is moved to the owner on first sign-up.
 - **Stripe**: Checkout for new subscriptions, an in-place upgrade from Base to Pro (prorated), the Customer Portal for card changes, invoices and cancelling, and a webhook (`/api/stripe/webhook`) that keeps each user's plan in sync. With no `STRIPE_PRICE_*` set, the products and prices are created on first checkout using lookup keys.
+- **Cancelling**: on the billing page, at the end of the paid month, or in the first 14 days straight away with a part refund. The app works out the refund and tells the owner, who sends it in Stripe.
+- **Emails** (`src/lib/email.ts`, Resend): password reset links, what was agreed when someone subscribes, a reminder about every six months, failed payments and cancellations. Nothing is sent until `RESEND_API_KEY` and `EMAIL_FROM` are set.
+- **Before you take payments**: the Admin page lists what's still to set up (`src/lib/launch.ts`). With live Stripe keys, Pro sign-ups can't be turned on until it's done.
+- **Photos**: listing photos are open to anyone with the address (eBay fetches them). Originals and Fakeometer photos need the owner's sign-in.
 - **Without Stripe keys** in development, choosing a plan switches it on for free so you can test. In production the plan buttons are disabled until Stripe is set up.
 
 ## One-click eBay posting and sale detection

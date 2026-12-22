@@ -18,7 +18,7 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   const files = form.getAll("photos").filter((f): f is File => f instanceof File).slice(0, 12);
   if (!files.length) return NextResponse.json({ error: "Upload at least one photo." }, { status: 400 });
   try {
-    const { item, skipped } = await createItem(files);
+    const { item, skipped } = await createItem(files, plan);
     return NextResponse.json({ ...item, skipped });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
