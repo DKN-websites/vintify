@@ -5,10 +5,11 @@ import ItemView from "./ItemView";
 
 export const dynamic = "force-dynamic";
 
-async function ItemPageInner({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ auto?: string }> }) {
+async function ItemPageInner({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ auto?: string; skipped?: string }> }) {
   const item = getItem((await params).id);
   if (!item) notFound();
-  return <ItemView initial={item} auto={(await searchParams).auto === "1"} />;
+  const { auto, skipped } = await searchParams;
+  return <ItemView initial={item} auto={auto === "1"} skipped={Number(skipped) || 0} />;
 }
 
 export default async function ItemPage(props: Parameters<typeof ItemPageInner>[0]) {

@@ -11,7 +11,7 @@ import type { Platform } from "./types";
 
 export const STALE_DAYS = Number(process.env.VINTIFY_STALE_DAYS || 14);
 
-/** Flags listings that have been live for a while so the seller can refresh or relist them. */
+/** Flags listings that have been live for a while so the seller can refresh them. */
 export function checkStaleListings() {
   const rows = db.prepare(
     `SELECT pl.item_id, pl.platform, pl.updated_at, i.attributes FROM platform_listings pl JOIN items i ON i.id = pl.item_id
@@ -20,7 +20,7 @@ export function checkStaleListings() {
   for (const r of rows) {
     const a = r.attributes ? JSON.parse(r.attributes) : null;
     const name = a ? `${a.brand} ${a.item_type}` : "An item";
-    notify("stale", `${name} has been live for ${STALE_DAYS}+ days on ${PLATFORM_RULES[r.platform as Platform]?.name ?? r.platform}`, "Repost it so it shows as new again: delete it and list it again with a different first photo, or drop the price slightly. The item page shows the best time to do it.", `/items/${r.item_id}`, `stale:${r.item_id}:${r.platform}:${r.updated_at}`);
+    notify("stale", `${name} has been live for ${STALE_DAYS}+ days on ${PLATFORM_RULES[r.platform as Platform]?.name ?? r.platform}`, "Try a different first photo, drop the price slightly, or send an offer to people who liked it. The item page has more tips.", `/items/${r.item_id}`, `stale:${r.item_id}:${r.platform}:${r.updated_at}`);
   }
   return rows.length;
 }

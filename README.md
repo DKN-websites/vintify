@@ -23,7 +23,7 @@ Without keys every step still works with placeholder data, and the header shows 
 |---|---|---|
 | App | Next.js 15 (App Router) + TypeScript + Tailwind | One codebase for UI and API routes; easy to deploy (Vercel, Fly, any Node host) |
 | Data | SQLite (better-sqlite3), photos on disk in `data/` | Zero setup for one seller. Swap to Postgres + S3 when adding accounts |
-| Vision + writing | Claude (`claude-opus-5-5` reads photos, `claude-sonnet-5-5` writes listings) with structured outputs | Reads labels, sizes and flaws from photos; returns typed JSON |
+| Vision + writing | Claude (`claude-opus-5-6` reads photos, `claude-sonnet-5-6` writes listings) with structured outputs | Reads labels, sizes and flaws from photos; returns typed JSON |
 | Photos | sharp | Fast local processing, no third-party upload |
 | Pricing | eBay Browse API (official) | Only major platform with a public search API |
 
@@ -41,12 +41,12 @@ src/app/api/...       REST routes used by the UI
 
 ## What the MVP does (steps 1 to 4 of the spec)
 
-1. **Upload** up to 12 photos (drag and drop, HEIC supported).
+1. **Upload** up to 12 photos (drag and drop; iPhone HEIC photos are converted to JPG on the server with libheif, `src/lib/photo.ts`).
 2. **Identify**: brand, item, model, size (only if a label is visible), colour, material, condition, every visible flaw, and a search query.
 3. **Price**: eBay comparables with outliers removed, adjusted for condition and for asking-vs-sold gap. Quick-sale, suggested and max prices, net after estimated fees, and one-click searches on Vinted, eBay and Depop.
 4. **Photos**: enhanced copies next to the originals. Colour corrections are capped so the item's real colour and flaws stay honest.
 5. **Listings**: title, description, hashtags and form fields per platform, with hard limits enforced (eBay 80-char titles, Depop 1000-char descriptions…). Copy buttons and a link to each sell page.
-6. **Inventory**: mark an item listed / sold / removed on each platform. Selling it anywhere flags every other live listing in red and blocks relisting.
+6. **Inventory**: mark an item listed / sold / removed on each platform. Selling it anywhere flags every other live listing in red and blocks listing it again.
 
 ## Live search (computers)
 
@@ -117,17 +117,17 @@ Vinted and Depop have no API for other apps to post, so Vintify never asks for t
 
 - **Save photos**: the enhanced photos, shared straight to the camera roll or the Vinted/Depop app on a phone (downloads on a computer). **Copy whole listing** copies title, description, price and form fields in one go, next to the per-field Copy buttons.
 - **Best time to post** (UK time, `src/lib/selling.ts`): Vinted Sun/Mon/Wed 7–10pm or 7–9am, Depop Sun/Mon/Tue 6–9pm or 8–10am, eBay Sun/Mon/Thu 7–9pm. Shows "now is a good time" or the next good time, and **Remind me** sends a Vintify notification then.
-- **Is it getting seen?** Once marked listed, type in the listing's views and likes (or, on a computer, open your own listing and press *Send views to Vintify* in the extension, which reads them off the page). Vintify says whether it's doing fine, seen but not liked, liked but not sold, or needs reposting, with tips for that site, a **repost reminder** at the next good time, and **I've reposted it**, which restarts the clock.
-- **Background reminders** (every scheduler tick): due post/repost reminders; a "how's it doing?" nudge 3 days after listing if no views were entered; a repost alert when the views entered are low (under about half of 5 views a day); and the existing 14-day stale alert.
+- **Is it getting seen?** Once marked listed, type in the listing's views and likes (or, on a computer, open your own listing and press *Send views to Vintify* in the extension, which reads them off the page). Vintify says whether it's doing fine, seen but not liked, liked but not sold, or needs a refresh, with tips for that site, a **refresh reminder** at the next good time, and **I've updated it**, which restarts the clock.
+- **Background reminders** (every scheduler tick): due post/refresh reminders; a "how's it doing?" nudge 3 days after listing if no views were entered; a refresh alert when the views entered are low (under about half of 5 views a day); and the existing 14-day stale alert.
 
 ## Selling dashboard and sale alerts
 
-`/selling` (`src/lib/selling-board.ts`) shows everything live on eBay, Vinted and Depop on one screen: price, days up, views, likes, what sold this month, and a to-do list (take down, confirm a sale, repost, ready to post).
+`/selling` (`src/lib/selling-board.ts`) shows everything live on eBay, Vinted and Depop on one screen: price, days up, views, likes, what sold this month, and a to-do list (take down, confirm a sale, refresh, ready to post).
 
 - **Items made in Vintify** appear once marked listed. **Listings made elsewhere** come from the seller's own Vinted or Depop page: they open it, click the extension's *Add my page to Selling*, and it scrolls the page and sends the listings to `/api/ext/my-page`. Listings are linked to Vintify items by listing id, or by an identical, unambiguous title. eBay listings made outside Vintify aren't imported.
 - **Sales**: eBay sales are checked every scheduler tick once connected. On Vinted and Depop a "Sold" label, or a listing that has left the page, raises an alert and a question on Selling. Nothing is marked sold, or ended on eBay, until the seller confirms.
 - **Watch my pages** (extension popup, off by default): opens the seller's own saved page in a background tab every 3 hours while Chrome is open. This is automated access, which both sites prohibit, and it can be tied to the signed-in account, so the popup says so. If a site asks for a check, it switches itself off.
-- **Alerts on phones and computers** (Web Push, `src/lib/push.ts`): *Turn on alerts* on Selling. Sales, take-down, repost and time-to-post alerts are pushed; deals stay in the app. iPhones need Vintify added to the Home Screen first. Signing keys are generated on first use and stored in the database.
+- **Alerts on phones and computers** (Web Push, `src/lib/push.ts`): *Turn on alerts* on Selling. Sales, take-down, refresh and time-to-post alerts are pushed; deals stay in the app. iPhones need Vintify added to the Home Screen first. Signing keys are generated on first use and stored in the database.
 - **Time to post**: on Sunday, Monday and Wednesday evenings, one reminder if items are ready but not posted anywhere.
 
 ## Deploy (Railway + vintify.uk)
@@ -150,6 +150,7 @@ Page layouts on Vinted and Depop change, so the form and card readers use labels
 
 ## Platform rules (important)
 
+- **Deleting and reposting**: Vintify never suggests it. Vinted's catalogue rules allow one listing per item and reseller guides warn against reposting, so old listings get "refresh" tips instead: a new first photo, a lower price or an offer.
 - **eBay**: official APIs exist for searching (Browse), and for listing, revising and ending items (Sell Inventory API, needs the seller to sign in with eBay OAuth). Fully automatable within terms.
 - **Vinted and Depop**: no public listing or search API, and their terms prohibit bots, scrapers and automated posting. Automating them risks a permanent ban. Vintify therefore *prepares* everything and the browser extension fills it in while the seller watches and presses Post. Depop has a selling API for approved business partners; it's worth applying once volume justifies it.
 - Fees and limits in `platforms.ts` are estimates; check them against each platform's help pages.
@@ -158,6 +159,5 @@ Page layouts on Vinted and Depop change, so the form and card readers use labels
 
 - **Done**: eBay sign-in, publish, revise, end, and order sync with delist alerts.
 - **Phase 2, sync the rest**: Vinted/Depop sale emails parsed (from the seller's own inbox, with consent) to auto-mark sold.
-- **Phase 3, relist**: scheduled "refresh" reminders for stale listings; eBay end-and-relist via API.
 - **Phase 4, alerts everywhere**: email and phone push for notifications.
 - **Scale-up**: Postgres, S3 photo storage, background-removal option.

@@ -6,6 +6,7 @@ import { uid } from "./context";
 import { countItemUse } from "./users";
 import { AI_CALLS_PER_ITEM } from "./plans";
 import { enhancePhoto } from "./enhance";
+import { MAX_PHOTO_MB, toReadable, UNREADABLE } from "./photo";
 import { notify } from "./notify";
 import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
@@ -53,33 +54,40 @@ export function listItems(): Item[] {
   return (db.prepare("SELECT * FROM items WHERE user_id = ? ORDER BY created_at DESC").all(uid()) as Row[]).map(hydrate);
 }
 
-const EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif"]);
+const EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif"]);
 
-export async function createItem(files: File[]): Promise<Item> {
+/** Makes an item from the photos that can be read. Nothing is saved, and no allowance is used, if none can. */
+export async function createItem(files: File[]): Promise<{ item: Item; skipped: number }> {
   const id = nanoid(10);
-  db.prepare("INSERT INTO items (id, user_id) VALUES (?, ?)").run(id, uid());
-  countItemUse();
-  let pos = 0;
+  const photos: { pid: string; orig: string; enh: string }[] = [];
+  const written: string[] = [];
+  let skipped = 0;
   for (const f of files) {
-    const ext = path.extname(f.name).toLowerCase();
-    if (!EXT.has(ext) && !f.type.startsWith("image/")) continue;
+    if (f.size > MAX_PHOTO_MB * 1024 * 1024) { skipped++; continue; }
+    const input = Buffer.from(await f.arrayBuffer());
     const pid = nanoid(10);
-    const orig = `${id}_${pid}_orig${EXT.has(ext) ? ext : ".jpg"}`;
     const enh = `${id}_${pid}_enh.jpg`;
-    fs.writeFileSync(path.join(UPLOAD_DIR, orig), Buffer.from(await f.arrayBuffer()));
-    let enhanced: string | null = enh;
     try {
-      await enhancePhoto(path.join(UPLOAD_DIR, orig), path.join(UPLOAD_DIR, enh));
-    } catch {
-      enhanced = null;
+      const readable = await toReadable(input);
+      const ext = path.extname(f.name).toLowerCase();
+      const orig = `${id}_${pid}_orig${readable === input && EXT.has(ext) ? ext : ".jpg"}`;
+      written.push(orig, enh);
+      fs.writeFileSync(path.join(UPLOAD_DIR, orig), readable);
+      await enhancePhoto(path.join(UPLOAD_DIR, orig), path.join(UPLOAD_DIR, enh)); // fails on a damaged photo
+      photos.push({ pid, orig, enh });
+    } catch (e) {
+      console.warn("[vintify] unreadable photo skipped:", (e as Error).message);
+      for (const w of written.splice(photos.length * 2)) fs.rmSync(path.join(UPLOAD_DIR, w), { force: true });
+      skipped++;
     }
-    db.prepare("INSERT INTO photos (id, item_id, position, original_file, enhanced_file) VALUES (?, ?, ?, ?, ?)").run(pid, id, pos++, orig, enhanced);
   }
-  if (pos === 0) {
-    deleteItem(id);
-    throw new Error("No usable images were uploaded.");
-  }
-  return getItem(id)!;
+  if (!photos.length) throw new Error(files.length > 1 ? "We couldn't read any of those photos. They may be damaged. Try taking them again, or save them as JPG first." : UNREADABLE);
+  db.transaction(() => {
+    db.prepare("INSERT INTO items (id, user_id) VALUES (?, ?)").run(id, uid());
+    photos.forEach((p, pos) => db.prepare("INSERT INTO photos (id, item_id, position, original_file, enhanced_file) VALUES (?, ?, ?, ?, ?)").run(p.pid, id, pos, p.orig, p.enh));
+    countItemUse();
+  })();
+  return { item: getItem(id)!, skipped };
 }
 
 export function updateItem(id: string, patch: Partial<Pick<Item, "attributes" | "pricing" | "listings" | "notes" | "status">>) {
@@ -135,7 +143,7 @@ export const setPlatformStatus = db.transaction(
        ON CONFLICT(item_id, platform) DO UPDATE SET status = excluded.status, url = COALESCE(excluded.url, platform_listings.url),
          external_id = COALESCE(excluded.external_id, platform_listings.external_id), updated_at = excluded.updated_at`
     ).run(id, platform, status, url ?? null, externalId ?? null);
-    // A new listing (or a repost) starts its clock again, and old views no longer apply.
+    // A new listing (or one the seller says they've updated) starts its clock again, and old views no longer apply.
     if (action === "listed") {
       db.prepare("UPDATE platform_listings SET listed_at = datetime('now'), views = NULL, likes = NULL, stats_at = NULL WHERE item_id = ? AND platform = ?").run(id, platform);
       db.prepare("DELETE FROM post_reminders WHERE item_id = ? AND platform = ? AND sent_at IS NULL").run(id, platform);

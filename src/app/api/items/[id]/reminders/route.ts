@@ -11,7 +11,7 @@ const schema = z.object({ platform: z.enum(PLATFORMS), kind: z.enum(["post", "re
 
 export const GET = withUser(async (_req: Request, { params }: Ctx) => NextResponse.json({ reminders: listReminders((await params).id) }));
 
-/** Remind me to post (or repost) this at the next good time, or at `at`. */
+/** Remind me to post (or freshen this up) at the next good time, or at `at`. */
 export const POST = withUser(async (req: Request, { params }: Ctx) => {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });

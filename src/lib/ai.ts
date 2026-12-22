@@ -1,14 +1,16 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
+import fs from "fs";
 import sharp from "sharp";
+import { toReadable } from "./photo";
 import { demoAllowed, requireLive } from "./mode";
 import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
 /** Opus reads the photos; Sonnet writes the listings (about half the cost, near-identical copy). */
-const MODEL = process.env.VINTIFY_MODEL || "claude-opus-5-5";
-const WRITER_MODEL = process.env.VINTIFY_WRITER_MODEL || "claude-sonnet-5-5";
+const MODEL = process.env.VINTIFY_MODEL || "claude-opus-5-6";
+const WRITER_MODEL = process.env.VINTIFY_WRITER_MODEL || "claude-sonnet-5-6";
 /** Longest photo edge sent to Claude. 1092 px keeps labels legible at roughly half the image tokens of 1568 px. */
 const PHOTO_PX = Number(process.env.VINTIFY_PHOTO_PX) || 1092;
 
@@ -32,11 +34,31 @@ const common = {
 };
 
 async function toImageBlock(file: string | Buffer) {
-  const buf = await sharp(file).rotate().resize(PHOTO_PX, PHOTO_PX, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  const input = await toReadable(typeof file === "string" ? await fs.promises.readFile(file) : file);
+  const buf = await sharp(input).rotate().resize(PHOTO_PX, PHOTO_PX, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
   return {
     type: "image" as const,
     source: { type: "base64" as const, media_type: "image/jpeg" as const, data: buf.toString("base64") },
   };
+}
+
+/**
+ * Runs a request whose answer must match a schema. Now and then the model can't finish a matching answer
+ * (stop_reason "schema_enforcement_failed", or cut-off JSON that parse() throws on); asking once more usually works.
+ */
+async function parsed<R extends { stop_reason: string | null }>(run: () => Promise<R>): Promise<R> {
+  const again = (e: unknown) => e instanceof Anthropic.AnthropicError && !(e instanceof Anthropic.APIError);
+  const once = async () => {
+    const res = await run();
+    if (res.stop_reason === "schema_enforcement_failed") throw new Anthropic.AnthropicError("The answer didn't match the schema");
+    return res;
+  };
+  try {
+    return await once();
+  } catch (e) {
+    if (!again(e)) throw e;
+    return once().catch((e2) => { throw again(e2) ? new Error("The AI's answer came back incomplete. Please try again.") : e2; });
+  }
 }
 
 const AttributesSchema = z.object({
@@ -59,7 +81,7 @@ const AttributesSchema = z.object({
 export async function identifyItem(files: string[]): Promise<ItemAttributes> {
   if (!aiEnabled()) return demoAllowed() ? demoAttributes() : requireLive("Item identification");
   const images = await Promise.all(files.slice(0, 8).map(toImageBlock));
-  const res = await getClient().beta.messages.parse({
+  const res = await parsed(() => getClient().beta.messages.parse({
     ...common,
     output_config: { effort: "medium", format: betaZodOutputFormat(AttributesSchema) },
     system:
@@ -67,7 +89,7 @@ export async function identifyItem(files: string[]): Promise<ItemAttributes> {
       "Identify the item from the photos. Read labels, tags and logos carefully. Never invent a brand or size you cannot see; " +
       "say 'unknown' instead. Report every visible flaw honestly, since buyers return items that differ from the listing.",
     messages: [{ role: "user", content: [...images, { type: "text", text: "Identify this clothing item for a resale listing." }] }],
-  });
+  }));
   if (res.stop_reason === "refusal") throw new Error("The model declined to analyse these photos.");
   if (!res.parsed_output) throw new Error("Could not read the identification result.");
   return res.parsed_output;
@@ -102,7 +124,7 @@ export async function writeListings(
     })
     .join("\n");
 
-  const res = await getClient().beta.messages.parse({
+  const res = await parsed(() => getClient().beta.messages.parse({
     ...common,
     model: WRITER_MODEL,
     output_config: { effort: "medium", format: betaZodOutputFormat(ListingsSchema) },
@@ -118,7 +140,7 @@ export async function writeListings(
           `Asking price: £${price}\n\nWrite one listing for each of these platforms, following its rules:\n${rules}`,
       },
     ],
-  });
+  }));
   if (res.stop_reason === "refusal") throw new Error("The model declined to write these listings.");
   const out = res.parsed_output?.listings ?? [];
   return platforms.map((p) => {
@@ -216,7 +238,7 @@ export interface ListingText { title?: string | null; description?: string | nul
 export async function checkPhotos(images: Buffer[], listing?: ListingText): Promise<CheckResult> {
   if (!aiEnabled()) return demoAllowed() ? demoCheck() : requireLive("The Fakeometer");
   const blocks = await Promise.all(images.slice(0, 8).map(toImageBlock));
-  const res = await getClient().beta.messages.parse({
+  const res = await parsed(() => getClient().beta.messages.parse({
     ...common,
     output_config: { effort: "medium", format: betaZodOutputFormat(CheckSchema) },
     system:
@@ -227,7 +249,7 @@ export async function checkPhotos(images: Buffer[], listing?: ListingText): Prom
       "and list the photos to ask the seller for. Never say an item is definitely real. " +
       "For resale, give realistic UK second-hand prices (Vinted, eBay sold, Depop) in pounds for this exact item and condition, not retail prices.",
     messages: [{ role: "user", content: [...blocks, { type: "text", text: listingPrompt(listing) }] }],
-  });
+  }));
   if (res.stop_reason === "refusal") throw new Error("The model declined to check these photos.");
   if (!res.parsed_output) throw new Error("Could not read the check result.");
   return res.parsed_output;
