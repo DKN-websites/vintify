@@ -7,10 +7,10 @@ const money = (n: number) => `£${n.toFixed(2).replace(/\.00$/, "")}`;
 export type Res = { check: CheckResult; worth: WorthIt; listing?: { title: string; price: number; postage: number; url: string; image: string | null } | null };
 
 const VERDICT = {
-  worth_it: { label: "Worth it", icon: ThumbsUp, cls: "from-emerald-500 to-teal-500" },
-  maybe: { label: "Maybe", icon: HelpCircle, cls: "from-amber-400 to-orange-500" },
-  skip: { label: "Skip it", icon: ThumbsDown, cls: "from-rose-500 to-red-600" },
-  no_price: { label: "Your max price", icon: CheckCircle2, cls: "from-sky-500 to-violet-500" },
+  worth_it: { label: "Worth it", icon: ThumbsUp, cls: "bg-field text-white" },
+  maybe: { label: "Maybe", icon: HelpCircle, cls: "bg-amber-50 text-amber-800" },
+  skip: { label: "Skip it", icon: ThumbsDown, cls: "bg-red-50 text-red-700" },
+  no_price: { label: "Your max price", icon: CheckCircle2, cls: "bg-field text-white" },
 };
 const AUTH = {
   looks_genuine: "Looks genuine",
@@ -41,7 +41,7 @@ export function CheckReport({ check, worth, listing }: Res) {
       <div className="grid gap-4 md:grid-cols-2">
         {/* Fakeometer */}
         <section className="card p-5">
-          <h2 className="flex items-center gap-2 font-semibold text-ink"><ScanSearch className="h-4.5 w-4.5 text-violet-500" /> Fakeometer</h2>
+          <h2 className="flex items-center gap-2 font-semibold text-ink"><ScanSearch className="h-4.5 w-4.5 text-brand-700" /> Fakeometer</h2>
           {a.applies ? (
             <>
               <Gauge value={a.fake_risk} />
@@ -52,7 +52,7 @@ export function CheckReport({ check, worth, listing }: Res) {
               <List title="Good signs" items={a.good_signs} icon={<CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />} />
               <List title="Red flags" items={a.red_flags} icon={<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />} />
               <List title="Ask the seller for" items={a.ask_seller_for} icon={<Camera className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />} />
-              <p className="mt-4 text-[11px] leading-relaxed text-zinc-400">An AI opinion from photos, not a guarantee. For expensive items, use a professional legit-check service too.</p>
+              <p className="mt-4 text-xs leading-relaxed text-zinc-600">An AI opinion from photos, not a guarantee. For expensive items, use a professional legit-check service too.</p>
             </>
           ) : (
             <p className="mt-3 text-sm text-zinc-600">Fakes aren&apos;t a real concern for this brand, so there&apos;s nothing to check.</p>
@@ -61,10 +61,10 @@ export function CheckReport({ check, worth, listing }: Res) {
 
         {/* Worth it */}
         <section className="card overflow-hidden">
-          <div className={`flex items-center gap-3 bg-gradient-to-br p-5 text-white ${v.cls}`}>
+          <div className={`flex items-center gap-3 p-5 ${v.cls}`}>
             <v.icon className="h-8 w-8 shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-medium text-white/80">Worth it?</div>
+              <div className="text-sm font-medium">Worth it?</div>
               <div className="text-2xl font-semibold">{worth.verdict === "no_price" ? (worth.max_buy > 0 ? `Pay up to ${money(worth.max_buy)}` : "Don't buy") : v.label}</div>
             </div>
           </div>
@@ -105,7 +105,7 @@ export function CheckReport({ check, worth, listing }: Res) {
 function Row({ k, v, sub, strong }: { k: string; v: string; sub?: string; strong?: string }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-      <div className="min-w-0"><dt className="text-zinc-600">{k}</dt>{sub && <div className="truncate text-[11px] text-zinc-400">{sub}</div>}</div>
+      <div className="min-w-0"><dt className="text-zinc-600">{k}</dt>{sub && <div className="truncate text-xs text-zinc-600">{sub}</div>}</div>
       <dd className={`font-semibold ${strong ?? "text-ink"}`}>{v}</dd>
     </div>
   );

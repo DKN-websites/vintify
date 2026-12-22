@@ -21,7 +21,7 @@ function SavedInner() {
       )}
       {bought.length > 0 && (
         <section className="space-y-4">
-          <h2 className="text-lg font-semibold">Bought</h2>
+          <h2 className="text-lg font-semibold text-ink">Bought</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{bought.map((d) => <DealCard key={d.id} deal={d} />)}</div>
         </section>
       )}

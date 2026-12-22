@@ -32,7 +32,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
     <section className="card p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <Puzzle className="mt-0.5 h-5 w-5 text-brand-600" />
+          <Puzzle className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
           <div>
             <h2 className="font-semibold text-ink">Browser extension (Vinted and Depop)</h2>
             <p className="mt-1 text-sm text-zinc-500">

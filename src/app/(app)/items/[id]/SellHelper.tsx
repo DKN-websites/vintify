@@ -139,8 +139,8 @@ export default function SellHelper({ item, listing, onItem, onRefreshed, busy }:
           <p className="text-zinc-600">{health.detail}</p>
           {p !== "ebay" && (
             <div className="flex flex-wrap items-end gap-2">
-              <label className="block"><span className="text-xs text-zinc-500">Views</span><input className="input w-24" inputMode="numeric" value={views} onChange={(e) => setViews(e.target.value.replace(/\D/g, ""))} /></label>
-              <label className="block"><span className="text-xs text-zinc-500">{p === "vinted" ? "Favourites" : "Likes"}</span><input className="input w-24" inputMode="numeric" value={likes} onChange={(e) => setLikes(e.target.value.replace(/\D/g, ""))} /></label>
+              <label className="block"><span className="mb-1 block text-xs text-zinc-600">Views</span><input className="input w-24" inputMode="numeric" value={views} onChange={(e) => setViews(e.target.value.replace(/\D/g, ""))} /></label>
+              <label className="block"><span className="mb-1 block text-xs text-zinc-600">{p === "vinted" ? "Favourites" : "Likes"}</span><input className="input w-24" inputMode="numeric" value={likes} onChange={(e) => setLikes(e.target.value.replace(/\D/g, ""))} /></label>
               <button className="btn-ghost" disabled={busy || (views === "" && likes === "")} onClick={saveStats}>Save</button>
             </div>
           )}

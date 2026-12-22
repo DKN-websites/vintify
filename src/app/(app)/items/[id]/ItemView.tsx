@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
-import { STATUS_BADGE } from "@/components/ui";
+import { PAPER, STATUS_BADGE } from "@/components/ui";
 import { jsonBody, send } from "@/lib/send";
 import SellHelper from "./SellHelper";
 import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
@@ -211,9 +211,9 @@ function Pricing({ item }: { item: Item }) {
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3 text-center">
         {[["Quick sale", p.quick_sale_price], ["Suggested", p.suggested_price], ["Max", p.max_price]].map(([l, v]) => (
-          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-brand-600 text-white" : "bg-zinc-100"}`}>
-            <div className="text-xs opacity-80">{l}</div>
-            <div className="text-2xl font-semibold">£{v}</div>
+          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-ticket text-ticket-ink" : "bg-zinc-100 text-ink"}`}>
+            <div className="text-xs">{l}</div>
+            <div className="text-2xl font-semibold tabular-nums">£{v}</div>
           </div>
         ))}
       </div>
@@ -222,10 +222,10 @@ function Pricing({ item }: { item: Item }) {
       </div>
       <div>
         <div className="label mb-1">You keep (after seller fees, before postage)</div>
-        <div className="flex gap-4 text-sm">
+        <div className="grid grid-cols-3 gap-2 text-sm">
           {PLATFORMS.map((pl) => (
-            <span key={pl} title={PLATFORM_RULES[pl].feeNote}>
-              {PLATFORM_RULES[pl].name}: <b>£{(p.suggested_price - PLATFORM_RULES[pl].feeEstimate(p.suggested_price)).toFixed(2)}</b>
+            <span key={pl} title={PLATFORM_RULES[pl].feeNote} className={`flex flex-wrap items-baseline justify-between gap-x-2 rounded-lg px-3 py-2 text-ticket-ink ${PAPER[pl]}`}>
+              {PLATFORM_RULES[pl].name} <b className="tabular-nums">£{(p.suggested_price - PLATFORM_RULES[pl].feeEstimate(p.suggested_price)).toFixed(2)}</b>
             </span>
           ))}
         </div>
@@ -291,13 +291,13 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-zinc-200">
+      <div role="group" aria-label="Which site's listing" className="flex gap-1 overflow-x-auto rounded-xl border border-zinc-200 bg-surface p-1">
         {drafts.map((d) => {
           const s = item.platform_listings.find((x) => x.platform === d.platform)?.status;
           return (
-            <button key={d.platform} onClick={() => setTab(d.platform)} className={`shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap sm:px-4 ${tab === d.platform ? "border-brand-600 font-medium" : "border-transparent text-zinc-500"}`}>
+            <button key={d.platform} aria-pressed={tab === d.platform} onClick={() => setTab(d.platform)} className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${tab === d.platform ? `${PAPER[d.platform]} text-ticket-ink` : "text-zinc-700 hover:bg-zinc-100"}`}>
               {PLATFORM_RULES[d.platform].name}
-              {s && <span className={`ml-2 rounded-full px-1.5 text-xs ${s === "needs_delist" ? "bg-red-100 text-red-700" : "bg-zinc-100"}`}>{pretty(s)}</span>}
+              {s && <span className={`rounded-full px-1.5 text-xs font-normal ${s === "needs_delist" ? "bg-[#dc2626] text-white" : tab === d.platform ? "bg-black/10" : "bg-zinc-100"}`}>{s === "needs_delist" ? "take down" : s === "delisted" ? "removed" : pretty(s)}</span>}
             </button>
           );
         })}
@@ -336,7 +336,7 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
           </label>
           <div className="space-y-1">
             <span className="label">Form fields</span>
-            <dl className="divide-y rounded-lg border text-sm">
+            <dl className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 text-sm">
               {Object.entries(l.fields).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-2 px-3 py-1.5">
                   <dt className="w-24 shrink-0 text-zinc-500">{k}</dt>

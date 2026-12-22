@@ -132,15 +132,15 @@ function Status({ on, label }: { on: boolean; label: string }) {
 
 function UsageCard({ account, ai, ebay, className = "" }: { account: SidebarAccount; ai: boolean; ebay: boolean; className?: string }) {
   return (
-    <div className={`rounded-2xl border border-zinc-200 bg-gradient-to-br from-brand-50 via-surface to-violet-50 p-4 text-xs ${className}`}>
+    <div className={`rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs ${className}`}>
       <div className="flex items-center justify-between">
         <span className="font-semibold text-zinc-800">{account.plan} plan</span>
         {account.planId === "base" && <Link href="/billing" className="font-semibold text-brand-700 hover:underline">Upgrade</Link>}
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200">
-        <div className={`h-full rounded-full ${account.used >= account.limit ? "bg-amber-500" : "bg-gradient-to-r from-brand-500 to-teal-400"}`} style={{ width: `${Math.min(100, (account.used / account.limit) * 100)}%` }} />
+        <div className={`h-full rounded-full ${account.used >= account.limit ? "bg-amber-500" : "bg-brand-600"}`} style={{ width: `${Math.min(100, (account.used / account.limit) * 100)}%` }} />
       </div>
-      <div className="mt-1.5 text-zinc-500">{account.used} of {account.limit} items this month</div>
+      <div className="mt-1.5 text-zinc-600">{account.used} of {account.limit} items this month</div>
       <div className="mt-3 truncate border-t border-zinc-200 pt-2 text-zinc-500" title={account.email}>{account.email}</div>
       {account.admin && (
         <div className="mt-2 space-y-1.5">

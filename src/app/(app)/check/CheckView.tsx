@@ -99,7 +99,7 @@ export default function CheckView() {
             onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}
             className="card flex cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed p-8 text-center transition hover:border-brand-500 sm:p-10"
           >
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet-400 to-fuchsia-500 text-white shadow-soft"><ImagePlus className="h-6 w-6" /></span>
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700"><ImagePlus className="h-6 w-6" /></span>
             <span className="font-medium">Add photos or screenshots</span>
             <span className="max-w-sm text-xs text-zinc-500">Best: the logo, the brand label, the care and wash tags, and any badges or zips close up. Up to 8.</span>
             <input type="file" accept="image/*,.heic,.heif" multiple className="hidden" onChange={(e) => add(e.target.files)} />
