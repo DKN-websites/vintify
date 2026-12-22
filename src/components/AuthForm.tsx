@@ -4,22 +4,24 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { jsonBody, send } from "@/lib/send";
 import { Loader2 } from "lucide-react";
+import { useBotCheck } from "./BotCheck";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, siteKey }: { mode: "login" | "signup"; siteKey: string }) {
   const params = useSearchParams();
   const plan = params.get("plan");
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const bot = useBotCheck(siteKey);
   const signup = mode === "signup";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr("");
-    const res = await send(`/api/auth/${mode}`, jsonBody({ email, password: pw }), 30_000);
+    const res = await send(`/api/auth/${mode}`, jsonBody({ email, password: pw, botToken: bot.token }), 30_000);
     const j = res.data;
-    if (!res.ok) { setErr(res.error); setBusy(false); return; }
+    if (!res.ok) { setErr(res.error); setBusy(false); bot.again(); return; }
     const next = params.get("next");
     window.location.href = signup ? (plan === "pro" && !j.admin ? "/billing?plan=pro" : "/dashboard")
       : next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
@@ -43,7 +45,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       </div>
       {err && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
       {!signup && <p className="text-sm"><Link className="font-medium text-brand-700 hover:underline" href="/forgot">Forgotten your password?</Link></p>}
-      <button className="btn-primary w-full" disabled={busy || !email || !pw}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {signup ? "Create account" : "Sign in"}</button>
+      {bot.box}
+      <button className="btn-primary w-full" disabled={busy || !bot.ready || !email || !pw}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {signup ? "Create account" : "Sign in"}</button>
       <p className="text-center text-sm text-zinc-500">
         {signup ? <>Already have an account? <Link className="font-medium text-brand-700 hover:underline" href={`/login${q}`}>Sign in</Link></>
           : <>New to Vintify? <Link className="font-medium text-brand-700 hover:underline" href={`/signup${q}`}>Create an account</Link></>}

@@ -4,11 +4,13 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { jsonBody, send } from "@/lib/send";
+import { useBotCheck } from "./BotCheck";
 
 /** "forgot" asks for an email and sends a link. "reset" is where the link goes. */
-export function PasswordResetForm({ step, canEmail, contact }: { step: "forgot" | "reset"; canEmail: boolean; contact: string }) {
+export function PasswordResetForm({ step, canEmail, contact, siteKey = "" }: { step: "forgot" | "reset"; canEmail: boolean; contact: string; siteKey?: string }) {
   const token = useSearchParams().get("token") ?? "";
   const forgot = step === "forgot";
+  const bot = useBotCheck(siteKey);
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,8 +19,8 @@ export function PasswordResetForm({ step, canEmail, contact }: { step: "forgot" 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr("");
-    const r = await send(`/api/auth/${step}`, jsonBody(forgot ? { email: value } : { token, password: value }), 30_000);
-    if (!r.ok) { setErr(r.error); setBusy(false); return; }
+    const r = await send(`/api/auth/${step}`, jsonBody(forgot ? { email: value, botToken: bot.token } : { token, password: value }), 30_000);
+    if (!r.ok) { setErr(r.error); setBusy(false); bot.again(); return; }
     if (forgot) setSent(true); else window.location.href = "/dashboard";
   }
 
@@ -50,7 +52,8 @@ export function PasswordResetForm({ step, canEmail, contact }: { step: "forgot" 
         {!forgot && <p className="mt-1 text-xs text-zinc-500">At least 8 characters.</p>}
       </div>
       {err && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err} {!forgot && <Link href="/forgot" className="underline">Get a new link</Link>}</p>}
-      <button className="btn-primary w-full" disabled={busy || !value}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {forgot ? "Send the link" : "Save password"}</button>
+      {bot.box}
+      <button className="btn-primary w-full" disabled={busy || !bot.ready || !value}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {forgot ? "Send the link" : "Save password"}</button>
       {forgot && <p className="text-center text-sm"><Link className="font-medium text-brand-700 hover:underline" href="/login">Back to sign in</Link></p>}
     </form>
   );

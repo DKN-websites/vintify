@@ -14,7 +14,7 @@ export default function Privacy() {
         <li><b>Your items:</b> photos you upload, item details, prices and listings, and which marketplaces you list on. We remove hidden details, such as where a photo was taken, from photos you add.</li>
         <li><b>Fakeometer reports:</b> small copies of the photos you check, the listing&apos;s text and link, and the result, so you can open the report again.</li>
         <li><b>Searches and deals:</b> the searches you make or save, and the deals found for you.</li>
-        <li><b>Security:</b> your internet address, held briefly to stop people guessing passwords.</li>
+        <li><b>Security:</b> your internet address, held briefly to stop people guessing passwords and bots making accounts.</li>
         <li><b>Connections:</b> if you connect eBay, an access token that lets Vintify post and check sales for you. You can disconnect at any time.</li>
         <li><b>Your own Vinted or Depop page:</b> if you add it with the browser extension, the titles, prices, photo links and links of your listings on it.</li>
         <li><b>Alerts:</b> if you switch on phone or browser alerts, the address your browser gives us to send them to. You can switch them off at any time.</li>
@@ -26,7 +26,7 @@ export default function Privacy() {
       <p>Photos in a listing are at long, unguessable web addresses that anyone with the address can open, because eBay has to fetch them. Your original photos and Fakeometer reports can only be opened from your account.</p>
       <h2>Who we share it with</h2>
       <ul>
-        <li>Anthropic (AI processing), eBay (when you connect your account), Stripe (payments), our hosting provider (Railway), and, if you switch on alerts, your browser&apos;s own alert service (Google, Apple, Mozilla or Microsoft), which receives them encrypted. Our email service (Resend) receives your email address and the emails we send you. Cloudflare carries traffic to and from the site.</li>
+        <li>Anthropic (AI processing), eBay (when you connect your account), Stripe (payments), our hosting provider (Railway), and, if you switch on alerts, your browser&apos;s own alert service (Google, Apple, Mozilla or Microsoft), which receives them encrypted. Our email service (Resend) receives your email address and the emails we send you. Cloudflare carries traffic to and from the site, and checks that the people using our sign-in, sign-up and password forms aren&apos;t bots. For that it looks at technical details such as your internet address and browser.</li>
       </ul>
       <p>Some of these companies handle data outside the UK, including in the United States. Where they do, the transfer relies on the safeguards UK law allows, such as approved contract terms.</p>
       <h2>How long we keep it</h2>
