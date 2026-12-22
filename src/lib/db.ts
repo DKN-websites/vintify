@@ -284,6 +284,25 @@ function migrate(db: Database.Database) {
     `);
     db.pragma("user_version = 4");
   }).immediate();
+  // v5: free plan and weekly limits. Each item, Fakeometer check and search used is one row.
+  // Anyone already paying for Pro keeps the monthly limits they signed up for.
+  db.transaction(() => {
+    const v = db.pragma("user_version", { simple: true }) as number;
+    if (v >= 5) return;
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS usage_events (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,                            -- item | check | search
+        key TEXT NOT NULL,
+        at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (user_id, kind, key)
+      );
+      CREATE INDEX IF NOT EXISTS usage_events_at ON usage_events(user_id, kind, at);
+      ALTER TABLE users ADD COLUMN early_pro INTEGER NOT NULL DEFAULT 0;
+      UPDATE users SET early_pro = 1 WHERE plan = 'pro' AND plan_status IN ('active', 'trialing', 'past_due');
+    `);
+    db.pragma("user_version = 5");
+  }).immediate();
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());

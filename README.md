@@ -64,7 +64,7 @@ The Search page (`/search`) searches **eBay from the server** and, with instant 
 
 **Price drops.** When a scan finds a deal again at least 10% (and £1) cheaper, it moves back to the top marked "Price dropped" and alerts again. Dismissed and bought deals stay quiet.
 
-**Saved searches keep checking.** Press *Watch this search*: on every deal scan (every 30 minutes on Pro, every 3 hours on Base) the server runs that search on eBay (and the extension's auto-search covers Vinted from your computer), saves new listings that clear your minimum profit to Deals, and notifies you: one alert per great deal (score 60+) and a single summary for the rest.
+**Saved searches keep checking.** Press *Watch this search*: on every deal scan (every 30 minutes on Pro; Free searches run only when asked) the server runs that search on eBay (and the extension's auto-search covers Vinted from your computer), saves new listings that clear your minimum profit to Deals, and notifies you: one alert per great deal (score 60+) and a single summary for the rest.
 
 ## Deal finder, saved items and notifications
 
@@ -82,17 +82,19 @@ Driving a browser tab to search Vinted or Depop and copy results breaks both pla
 
 ## Accounts and subscriptions
 
-Anyone can sign up with an email and password. To use the app they pick a plan, paid monthly through Stripe:
+Anyone can sign up with an email and password. They start on Free, and Pro is paid monthly through Stripe:
 
-| Plan | Price | Items a month | Deal searches | Scan frequency |
-| --- | --- | --- | --- | --- |
-| Base | £5 | 40 | 3 | every 3 hours |
-| Pro | £14 | 150 | 20 | every 30 minutes |
+| Plan | Price | Searches | Items | Fakeometer checks | Saved searches |
+| --- | --- | --- | --- | --- | --- |
+| Free | £0 | 5 a week | none | none | 3, run only when asked |
+| Pro | £14 | unlimited | 10 a week | 20 a week | 20, every 30 minutes |
 
-Limits live in `src/lib/plans.ts`. Each item allows up to 6 AI runs, so one item can't be regenerated endlessly. Every query is scoped to the signed-in user (`src/lib/context.ts`), and eBay connections and extension keys are per user.
+Weeks start on Monday (UTC). The same search counts once a day. People who subscribed before the free plan keep their monthly limits: Base (£5, 40 items and checks, no longer sold) and early Pro (150 items and checks, `users.early_pro`). The owner has the early Pro limits.
+
+Plans live in `src/lib/plans.ts` and limits are enforced in `src/lib/allowance.ts`. Each item allows up to 6 AI runs, so one item can't be regenerated endlessly. Every query is scoped to the signed-in user (`src/lib/context.ts`), and eBay connections and extension keys are per user.
 
 - **Owner**: the account whose email matches `VINTIFY_ADMIN_EMAIL` gets Pro for free and the Admin page (accounts, subscribers, monthly revenue). Data created before accounts existed is moved to the owner on first sign-up.
-- **Stripe**: Checkout for new subscriptions, an in-place switch between Base and Pro (prorated), the Customer Portal for card changes, invoices and cancelling, and a webhook (`/api/stripe/webhook`) that keeps each user's plan in sync. With no `STRIPE_PRICE_*` set, the products and prices are created on first checkout using lookup keys.
+- **Stripe**: Checkout for new subscriptions, an in-place upgrade from Base to Pro (prorated), the Customer Portal for card changes, invoices and cancelling, and a webhook (`/api/stripe/webhook`) that keeps each user's plan in sync. With no `STRIPE_PRICE_*` set, the products and prices are created on first checkout using lookup keys.
 - **Without Stripe keys** in development, choosing a plan switches it on for free so you can test. In production the plan buttons are disabled until Stripe is set up.
 
 ## One-click eBay posting and sale detection

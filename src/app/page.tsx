@@ -7,6 +7,7 @@ import { Logo } from "@/components/Logo";
 import { PlanCards } from "@/components/PlanCards";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { optionalUser } from "@/lib/auth";
+import { FREE, PRO, gbp } from "@/lib/plans";
 
 const NAV = [["#how", "How it works"], ["#deals", "Deal finder"], ["#pricing", "Pricing"], ["#faq", "Questions"]];
 
@@ -17,7 +18,7 @@ const DEALS: { title: string; kind: GarmentKind; price: string; profit: string; 
 ];
 
 const FAQ = [
-  ["How much does it cost?", "Base is £5 a month for 40 items, and Pro is £14 a month for 150 items with faster, bigger deal searches. Both include every feature, and you can switch or cancel any time from your billing page."],
+  ["How much does it cost?", `Searching is free, ${FREE.searches} times a week. Pro is ${gbp(PRO.pricePence)} a month and lets you list ${PRO.items} items and run ${PRO.checks} Fakeometer checks a week, with unlimited searches. You can cancel any time from your billing page.`],
   ["Does Vintify post to Vinted and Depop for me?", "eBay listings go live in one click through eBay's official API. Vinted and Depop have no public API and ban bots, so the Vintify browser extension fills their sell forms for you and you press Post yourself. That keeps your accounts safe."],
   ["Where do prices come from?", "Live comparable listings from eBay's official API, with outliers removed and a discount applied because asking prices run above sale prices. One-click searches let you check Vinted and Depop yourself."],
   ["Is the deal finder a scraper?", "No. It uses eBay's official search API on a schedule, so nothing breaks when a website changes and nothing breaks the rules. For Vinted it gives you ready-made searches, and the optional auto-search in the browser extension checks them for you in your own browser."],
@@ -49,8 +50,8 @@ export default async function Landing() {
             <div className="mt-5 flex flex-col gap-x-14 gap-y-5 sm:mt-7 lg:flex-row lg:items-center lg:justify-between">
               <p className="max-w-[58ch] text-[1.05rem] leading-relaxed sm:text-lg">Vintify turns a few photos into a priced, polished listing for Vinted, eBay and Depop. When it sells on one, it tells you to take the others down.</p>
               <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3">
-                <Link href={start} className="btn-ticket h-12 px-6 text-base">{user ? "List an item" : "Start from £5 a month"} <ArrowRight className="h-4 w-4" /></Link>
-                <a href="#pricing" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">See pricing</a>
+                <Link href={start} className="btn-ticket h-12 px-6 text-base">{user ? "List an item" : "Start free"} <ArrowRight className="h-4 w-4" /></Link>
+                <a href="#pricing" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">Pro is {gbp(PRO.pricePence)} a month</a>
               </div>
             </div>
           </div>
@@ -126,13 +127,15 @@ export default async function Landing() {
         <section id="pricing" className="scroll-mt-0 bg-brand-50">
           <div className="mx-auto max-w-5xl px-4 py-20 sm:px-6 sm:py-28">
             <h2 className="font-display text-4xl leading-[1.02] font-extrabold tracking-[-0.02em] text-ink sm:text-6xl">Simple pricing</h2>
-            <p className="mt-4 max-w-[52ch] text-lg text-zinc-700">Pick how many items you list a month. Switch or cancel any time.</p>
+            <p className="mt-4 max-w-[52ch] text-lg text-zinc-700">Find deals for free. Get Pro when you want to list items and check for fakes. Cancel any time.</p>
             <div className="mt-10">
               <PlanCards action={(id) => (
-                <Link href={user ? `/billing?plan=${id}` : `/signup?plan=${id}`} className={`${id === "pro" ? "btn-ticket" : "btn-dark"} h-12 w-full text-base`}>Choose {id === "pro" ? "Pro" : "Base"}</Link>
+                id === "pro"
+                  ? <Link href={user ? "/billing?plan=pro" : "/signup?plan=pro"} className="btn-ticket h-12 w-full text-base">Get Pro</Link>
+                  : <Link href={user ? "/search" : "/signup"} className="btn-dark h-12 w-full text-base">Start free</Link>
               )} />
             </div>
-            <p className="mt-5 text-sm text-zinc-700">Payments are handled securely by Stripe.</p>
+            <p className="mt-5 text-sm text-zinc-700">The free plan needs no card. Payments are handled securely by Stripe.</p>
           </div>
         </section>
 

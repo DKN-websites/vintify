@@ -24,7 +24,7 @@ One garment, photographed once, becomes a listing for all three sites. When it s
 
 ## Capabilities and Constraints
 - Up to 12 photos an item. Quick-sale, suggested and max prices, after fees.
-- Base is £5 a month for 40 items; Pro is £14 a month for 150 items (`src/lib/plans.ts` is the source of truth).
+- Free has 5 searches a week; Pro is £14 a month for 10 items and 20 Fakeometer checks a week (`src/lib/plans.ts` is the source of truth).
 - Next.js 15, Tailwind 4, SQLite. Light and dark mode are both first-class.
 - Depop is for selling only, not for searching.
 

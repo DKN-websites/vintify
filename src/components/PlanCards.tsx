@@ -1,11 +1,11 @@
 import { Check } from "lucide-react";
 import { PLANS, gbp, type PlanId } from "@/lib/plans";
 
-/** Base and Pro side by side. `action` renders each card's button (a link on the landing page, checkout in billing). */
-export function PlanCards({ action, current }: { action: (plan: PlanId) => React.ReactNode; current?: PlanId | null }) {
+/** Free and Pro side by side. `action` renders each card's button (a link on the landing page, checkout in billing). */
+export function PlanCards({ action, current }: { action: (plan: "free" | "pro") => React.ReactNode; current?: PlanId | null }) {
   return (
     <div className="grid gap-5 md:grid-cols-2">
-      {(["base", "pro"] as const).map((id) => {
+      {(["free", "pro"] as const).map((id) => {
         const p = PLANS[id];
         const pro = id === "pro";
         return (
@@ -18,7 +18,7 @@ export function PlanCards({ action, current }: { action: (plan: PlanId) => React
               <span className={`font-display text-6xl font-extrabold tracking-[-0.03em] ${pro ? "text-white" : "text-ink"}`}>{gbp(p.pricePence)}</span>
               <span className={pro ? "text-white/90" : "text-zinc-600"}>/month</span>
             </div>
-            <p className={`mt-2 ${pro ? "text-white/90" : "text-zinc-600"}`}>{pro ? "For full-time resellers and flippers." : "For side hustles and wardrobe clear-outs."}</p>
+            <p className={`mt-2 ${pro ? "text-white/90" : "text-zinc-600"}`}>{pro ? "For selling every week." : "For finding things worth flipping."}</p>
             <ul className="mt-6 flex-1 space-y-3 text-[0.95rem]">
               {p.features.map((f) => (
                 <li key={f} className="flex gap-2.5">

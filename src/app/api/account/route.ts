@@ -20,4 +20,4 @@ export const DELETE = withUser(async (_req, _ctx, user) => {
   const res = NextResponse.json({ ok: true });
   res.cookies.set(COOKIE, "", { maxAge: 0, path: "/" });
   return res;
-}, { plan: false });
+});

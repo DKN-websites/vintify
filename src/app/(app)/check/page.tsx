@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { pageUser, runAs } from "@/lib/auth";
 import { listChecks } from "@/lib/check";
+import { ProOnly } from "@/components/ProOnly";
 import CheckView from "./CheckView";
 
 export const metadata = { title: "Fakeometer and Worth it" };
@@ -37,10 +38,11 @@ function Recent() {
 }
 
 export default async function CheckPage() {
-  const { user } = await pageUser();
+  const { user, plan } = await pageUser();
   return (
     <>
-      <Suspense><CheckView /></Suspense>
+      {plan.checks ? <Suspense><CheckView /></Suspense>
+        : <ProOnly title="Check for fakes with Pro" body="The Fakeometer looks at the photos of any listing, tells you how likely it is to be fake, and says whether it is worth the price." />}
       {runAs(user, () => Recent())}
     </>
   );

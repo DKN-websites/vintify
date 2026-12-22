@@ -28,31 +28,26 @@ export async function safely(fn: () => Promise<Response> | Response): Promise<Re
   }
 }
 
-type Handler<C, R extends Request> = (req: R, ctx: C, user: User, plan: Plan | null) => Promise<Response> | Response;
+type Handler<C, R extends Request> = (req: R, ctx: C, user: User, plan: Plan) => Promise<Response> | Response;
 
 /**
- * Wraps an API route: requires a signed-in user (401), and by default an active plan (402),
- * then runs the handler with that user in context.
+ * Wraps an API route: requires a signed-in user (401), then runs the handler with that
+ * user in context. Limits for their plan are in allowance.ts.
  */
-export function withUser<C = unknown, R extends Request = Request>(handler: Handler<C, R>, opts: { plan?: boolean } = {}) {
-  const needPlan = opts.plan ?? true;
+export function withUser<C = unknown, R extends Request = Request>(handler: Handler<C, R>) {
   return async (req: R, ctx: C) => {
     const user = await userFromRequest(req);
     if (!user) return Response.json({ error: "Please sign in." }, { status: 401 });
-    const plan = activePlan(user);
-    if (needPlan && !plan) return Response.json({ error: "Choose a plan to use Vintify.", billing: "/billing" }, { status: 402 });
-    return runAs(user, () => safely(() => handler(req, ctx, user, plan)));
+    return runAs(user, () => safely(() => handler(req, ctx, user, activePlan(user))));
   };
 }
 
-/** For server components: the signed-in user, or a redirect to sign in / choose a plan. */
-export async function pageUser(opts: { plan?: boolean } = {}): Promise<{ user: User; plan: Plan | null }> {
+/** For server components: the signed-in user, or a redirect to sign in. */
+export async function pageUser(): Promise<{ user: User; plan: Plan }> {
   const id = await verifySession((await cookies()).get(COOKIE)?.value);
   const user = id ? getUser(id) : null;
   if (!user) redirect("/login");
-  const plan = activePlan(user);
-  if ((opts.plan ?? true) && !plan) redirect("/billing");
-  return { user, plan };
+  return { user, plan: activePlan(user) };
 }
 
 export async function optionalUser(): Promise<User | null> {

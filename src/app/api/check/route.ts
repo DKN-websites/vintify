@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { runCheck, saveCheck, type Source } from "@/lib/check";
 import { MAX_PHOTO_MB, readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
-import { countItemUse, itemsUsedThisMonth } from "@/lib/users";
+import { noneLeft, recordUse } from "@/lib/allowance";
 import { LinkError, fetchEbayListing, fetchListingPhotos, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
 
 export const runtime = "nodejs";
@@ -11,10 +11,10 @@ export const maxDuration = 120;
 const SOURCES = new Set(["vinted", "depop", "ebay", "other"]);
 const num = (v: FormDataEntryValue | null) => { const n = Number(String(v ?? "").replace(/[£,\s]/g, "")); return v === null || String(v).trim() === "" || !isFinite(n) || n < 0 ? null : n; };
 
-/** Fakeometer + Worth it. Photos are checked in memory and never stored. Each check counts as one item from the monthly allowance. */
+/** Fakeometer + Worth it. Photos are checked in memory and never stored. Each check uses one of the plan's checks. */
 export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
-  if (plan && itemsUsedThisMonth() >= plan.itemsPerMonth)
-    return NextResponse.json({ error: `You've used all ${plan.itemsPerMonth} items and checks on ${plan.name} this month.${plan.id === "base" ? " Upgrade to Pro for 150 a month." : " Your allowance resets on the 1st."}`, upgrade: plan.id === "base" }, { status: 402 });
+  const refused = noneLeft("check", plan);
+  if (refused) return refused;
   if (uploadTooBig(req)) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
   const form = await req.formData();
   const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 8);
@@ -59,7 +59,7 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
 
   const input = { price, postage: postage ?? 0, source: (SOURCES.has(source) ? source : "other") as Source, listing: listing ? { title: listing.title } : undefined };
   const result = await runCheck(images, input);
-  countItemUse();
+  recordUse("check");
   const id = await saveCheck(images, { ...input, url: listing?.url ?? (link || null) }, result);
   return NextResponse.json({ ...result, listing, id });
 });

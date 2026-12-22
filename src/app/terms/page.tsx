@@ -1,3 +1,4 @@
+import { FREE, PRO, gbp } from "@/lib/plans";
 import { LegalPage } from "@/components/LegalPage";
 
 export const metadata = { title: "Terms" };
@@ -5,13 +6,14 @@ const CONTACT = process.env.VINTIFY_CONTACT_EMAIL || "the email address on our w
 
 export default function Terms() {
   return (
-    <LegalPage title="Terms of service" updated="11 December 2026">
+    <LegalPage title="Terms of service" updated="22 December 2026">
       <p>These terms cover your use of Vintify, a tool that helps you price, photograph, list and track clothing you sell on other marketplaces. By creating an account you agree to them.</p>
       <h2>Your plan</h2>
       <ul>
-        <li>Vintify is a monthly subscription: Base (£5 a month) or Pro (£14 a month). Each plan includes a monthly number of items, shown on the pricing page.</li>
-        <li>You&apos;re charged at the start of each billing month until you cancel. You can cancel at any time from the billing page, and you keep access until the end of the month you&apos;ve paid for.</li>
-        <li>Switching plan takes effect straight away, and the difference is charged or credited pro rata.</li>
+        <li>The Free plan costs nothing and includes {FREE.searches} searches a week. Pro is a monthly subscription ({gbp(PRO.pricePence)} a month) and includes {PRO.items} new items and {PRO.checks} Fakeometer checks a week. Weekly limits start again on Monday, and what you don&apos;t use doesn&apos;t carry over.</li>
+        <li>If you subscribed to Base or Pro before the Free plan began, you keep the price and limits you signed up for until you cancel or change plan.</li>
+        <li>On a paid plan, you&apos;re charged at the start of each billing month until you cancel. You can cancel at any time from the billing page, and you keep access until the end of the month you&apos;ve paid for. After that you move to the Free plan.</li>
+        <li>Upgrading takes effect straight away, and the difference is charged or credited pro rata.</li>
         <li>Payments are processed by Stripe. We never see or store your full card details.</li>
       </ul>
       <h2>Using Vintify</h2>

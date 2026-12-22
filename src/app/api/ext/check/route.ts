@@ -2,7 +2,7 @@ import { z } from "zod/v4";
 import { withExt, parseBody, platformSchema } from "../_shared";
 import { runCheck, saveCheck } from "@/lib/check";
 import { readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
-import { activePlan, countItemUse, itemsUsedThisMonth } from "@/lib/users";
+import { noneLeft, recordUse } from "@/lib/allowance";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -20,10 +20,9 @@ const schema = z.object({
 });
 
 /** Fakeometer + Worth it for the Vinted/Depop listing open in the browser. Same allowance as the web check. */
-export const POST = withExt(async (req, _ctx, user) => {
-  const plan = activePlan(user)!;
-  if (itemsUsedThisMonth() >= plan.itemsPerMonth)
-    return Response.json({ error: `You've used all ${plan.itemsPerMonth} items and checks on ${plan.name} this month.` }, { status: 402 });
+export const POST = withExt(async (req, _ctx, _user, plan) => {
+  const refused = noneLeft("check", plan);
+  if (refused) return refused;
   if (uploadTooBig(req)) return Response.json({ error: TOO_BIG }, { status: 413 });
   const [body, bad] = await parseBody(req, schema);
   if (bad) return bad;
@@ -31,7 +30,7 @@ export const POST = withExt(async (req, _ctx, user) => {
   if (!images.length) return Response.json({ error: UNREADABLE }, { status: 400 });
   const input = { price: body.price, postage: body.postage, source: body.platform, listing: { title: body.title, description: body.description, details: body.details } };
   const result = await runCheck(images, input);
-  countItemUse();
+  recordUse("check");
   const id = await saveCheck(images, { ...input, url: body.url }, result);
   return Response.json({ ...result, id });
 });

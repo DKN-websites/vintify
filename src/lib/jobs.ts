@@ -1,6 +1,6 @@
 import { db, getSetting, setSetting } from "./db";
 import { uid } from "./context";
-import { forEachActiveUser } from "./users";
+import { forEachUser } from "./users";
 import { scanAll } from "./deals";
 import { notify } from "./notify";
 import { syncEbaySales } from "./ebay-sync";
@@ -25,15 +25,15 @@ export function checkStaleListings() {
   return rows.length;
 }
 
-/** Jobs for the user in context. Deal scans run as often as their plan allows. */
-export async function runJobs(scanMinutes = 30) {
+/** Jobs for the user in context. Deal scans run as often as their plan allows (never on Free). */
+export async function runJobs(scanMinutes: number | null) {
   const sales = await syncEbaySales().catch((e) => {
     notify("system", "Couldn't check eBay for sales", (e as Error).message, "/settings", `salesfail:${new Date().toISOString().slice(0, 13)}`);
     return 0;
   });
   let deals = 0;
   const last = Number(getSetting("last_deal_scan") ?? 0);
-  if (Date.now() - last >= scanMinutes * 60_000 - 60_000) {
+  if (scanMinutes != null && Date.now() - last >= scanMinutes * 60_000 - 60_000) {
     deals = await scanAll();
     setSetting("last_deal_scan", String(Date.now()));
   }
@@ -42,10 +42,10 @@ export async function runJobs(scanMinutes = 30) {
   return { sales, deals, stale, reminders };
 }
 
-/** Background run for every subscriber (and the owner). */
+/** Background run for every user. */
 export async function runAllJobs() {
   let users = 0;
-  await forEachActiveUser(async (_u, plan) => {
+  await forEachUser(async (_u, plan) => {
     users++;
     await runJobs(plan.scanMinutes);
   });

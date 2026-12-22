@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, CircleAlert, CreditCard, Loader2, LogOut } from "lucide-react";
 import { PlanCards } from "@/components/PlanCards";
-import { PLANS, type PlanId } from "@/lib/plans";
+import type { UsageRow } from "@/lib/allowance";
+import { PLANS, gbp, type PlanId } from "@/lib/plans";
 
 interface Props {
-  email: string; admin: boolean; current: PlanId | null; status: string | null; periodEnd: string | null;
-  used: number; limit: number; hasCustomer: boolean; payments: "live" | "demo" | "off";
+  email: string; admin: boolean; current: PlanId; status: string | null; periodEnd: string | null;
+  usage: UsageRow[]; hasCustomer: boolean; payments: "live" | "demo" | "off";
 }
 
 const FLASH: Record<string, [string, boolean]> = {
@@ -23,15 +24,15 @@ export default function BillingView(p: Props) {
   const [busy, setBusy] = useState<string>("");
   const [err, setErr] = useState("");
 
-  // Arriving from the pricing page with ?plan=pro and no plan yet: go straight to checkout.
+  // Arriving from the pricing page with ?plan=pro on the Free plan: go straight to checkout.
   useEffect(() => {
-    if (!p.admin && !p.current && (wanted === "base" || wanted === "pro") && p.payments !== "off" && !params.get("status")) choose(wanted);
+    if (!p.admin && p.current === "free" && wanted === "pro" && p.payments !== "off" && !params.get("status")) choose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function choose(plan: PlanId) {
-    setBusy(plan); setErr("");
-    const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }) });
+  async function choose() {
+    setBusy("pro"); setErr("");
+    const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: "pro" }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.url) { window.location.href = j.url; return; }
     setErr(j.error ?? "Couldn't start checkout."); setBusy("");
@@ -53,7 +54,7 @@ export default function BillingView(p: Props) {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-ink">{p.current || p.admin ? "Plan and billing" : "Choose your plan"}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-ink">Plan and billing</h1>
         <p className="mt-1 text-zinc-500">{p.email}</p>
       </div>
 
@@ -64,8 +65,8 @@ export default function BillingView(p: Props) {
         </div>
       )}
       {err && <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{err}</div>}
-      {p.payments === "demo" && <div className="rounded-2xl bg-zinc-100 px-4 py-3 text-sm text-zinc-700">Test mode: Stripe isn&apos;t connected, so choosing a plan switches it on without payment.</div>}
-      {p.payments === "off" && !p.admin && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Payments open soon. Check back shortly.</div>}
+      {p.payments === "demo" && <div className="rounded-2xl bg-zinc-100 px-4 py-3 text-sm text-zinc-700">Test mode: Stripe isn&apos;t connected, so choosing Pro switches it on without payment.</div>}
+      {p.payments === "off" && !p.admin && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Pro opens soon. You can use the Free plan until then.</div>}
 
       {p.admin ? (
         <div className="card p-6">
@@ -75,36 +76,39 @@ export default function BillingView(p: Props) {
         </div>
       ) : (
         <>
-          {p.current && (
-            <div className="card flex flex-wrap items-center gap-6 p-6">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm text-zinc-500">Current plan</div>
-                <div className="mt-0.5 text-xl font-semibold text-ink">{PLANS[p.current].name} <span className="text-base font-normal text-zinc-500">· {p.status === "comp" ? "free" : `£${(PLANS[p.current].pricePence / 100).toFixed(0)}/month`}</span></div>
-                <div className="mt-1 text-sm text-zinc-500">
-                  {p.status === "past_due" ? <span className="text-amber-700">Your last payment failed. Update your card to keep access.</span> : p.status === "comp" ? "Free access, given by the Vintify team" : renews ? `Renews ${renews}` : "Active"}
-                </div>
+          <div className="card flex flex-wrap items-center gap-6 p-6">
+            <div className="min-w-0 flex-1">
+              <div className="text-sm text-zinc-500">Current plan</div>
+              <div className="mt-0.5 text-xl font-semibold text-ink">{PLANS[p.current].name} {p.current !== "free" && <span className="text-base font-normal text-zinc-500">· {p.status === "comp" ? "free" : `${gbp(PLANS[p.current].pricePence)}/month`}</span>}</div>
+              <div className="mt-1 text-sm text-zinc-500">
+                {p.current === "free" ? "No card needed" : p.status === "past_due" ? <span className="text-amber-700">Your last payment failed. Update your card to keep access.</span> : p.status === "comp" ? "Free access, given by the Vintify team" : renews ? `Renews ${renews}` : "Active"}
               </div>
-              <div className="w-full sm:w-64">
-                <div className="flex justify-between text-sm"><span className="text-zinc-500">Items this month</span><span className="font-medium text-ink">{p.used} / {p.limit}</span></div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, (p.used / Math.max(1, p.limit)) * 100)}%` }} /></div>
-              </div>
-              {p.hasCustomer && p.payments === "live" && (
-                <button className="btn-ghost" onClick={portal} disabled={!!busy}>
-                  {busy === "portal" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />} Card, invoices, cancel
-                </button>
-              )}
             </div>
-          )}
+            <div className="w-full space-y-3 sm:w-64">
+              {p.usage.map((u) => (
+                <div key={u.label}>
+                  <div className="flex justify-between text-sm"><span className="text-zinc-500"><span className="inline-block first-letter:uppercase">{u.label}</span> this {u.per}</span><span className="font-medium text-ink">{u.used} / {u.limit}</span></div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, (u.used / Math.max(1, u.limit)) * 100)}%` }} /></div>
+                </div>
+              ))}
+            </div>
+            {p.hasCustomer && p.payments === "live" && (
+              <button className="btn-ghost" onClick={portal} disabled={!!busy}>
+                {busy === "portal" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />} Card, invoices, cancel
+              </button>
+            )}
+          </div>
 
+          {p.current === "pro" && p.usage[0]?.per === "month" && <p className="text-sm text-zinc-600">You joined Pro early, so you keep your {p.usage[0].limit} items and checks a month instead of the weekly limits below.</p>}
+          {p.current === "base" && <p className="text-sm text-zinc-600">Base is no longer sold, but yours stays the same for as long as you keep it.</p>}
           <PlanCards current={p.current} action={(id) => (
             p.current === id ? (
               <button className={`btn h-11 w-full ${id === "pro" ? "bg-white/10 text-white" : "bg-zinc-100 text-zinc-500"}`} disabled>Current plan</button>
-            ) : (
-              <button className={`${id === "pro" ? "btn-ticket" : "btn-dark"} h-11 w-full`} onClick={() => choose(id)} disabled={!!busy || p.payments === "off"}>
-                {busy === id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {p.current ? (id === "pro" ? "Upgrade to Pro" : "Switch to Base") : `Choose ${PLANS[id].name}`}
+            ) : id === "pro" ? (
+              <button className="btn-ticket h-11 w-full" onClick={choose} disabled={!!busy || p.payments === "off"}>
+                {busy === "pro" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Upgrade to Pro
               </button>
-            )
+            ) : <p className="text-sm text-zinc-600">You go back to Free if you cancel your plan.</p>
           )} />
         </>
       )}
