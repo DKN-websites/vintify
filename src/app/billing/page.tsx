@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { pageUser } from "@/lib/auth";
 import { demoBilling, stripeConfigured } from "@/lib/billing";
 import { usageRows } from "@/lib/allowance";
+import { proOpen } from "@/lib/pro-sales";
 import { Logo } from "@/components/Logo";
 import BillingView from "./BillingView";
 
@@ -26,6 +27,7 @@ export default async function Billing() {
           periodEnd={user.period_end}
           usage={usageRows(plan, user.id)}
           hasCustomer={!!user.stripe_customer_id}
+          proOpen={proOpen()}
           payments={stripeConfigured() ? "live" : demoBilling() ? "demo" : "off"}
         />
       </main>

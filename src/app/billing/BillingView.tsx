@@ -8,7 +8,7 @@ import { PLANS, gbp, type PlanId } from "@/lib/plans";
 
 interface Props {
   email: string; admin: boolean; current: PlanId; status: string | null; periodEnd: string | null;
-  usage: UsageRow[]; hasCustomer: boolean; payments: "live" | "demo" | "off";
+  usage: UsageRow[]; hasCustomer: boolean; payments: "live" | "demo" | "off"; proOpen: boolean;
 }
 
 const FLASH: Record<string, [string, boolean]> = {
@@ -26,7 +26,7 @@ export default function BillingView(p: Props) {
 
   // Arriving from the pricing page with ?plan=pro on the Free plan: go straight to checkout.
   useEffect(() => {
-    if (!p.admin && p.current === "free" && wanted === "pro" && p.payments !== "off" && !params.get("status")) choose();
+    if (!p.admin && p.current === "free" && wanted === "pro" && p.payments !== "off" && p.proOpen && !params.get("status")) choose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -66,7 +66,8 @@ export default function BillingView(p: Props) {
       )}
       {err && <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">{err}</div>}
       {p.payments === "demo" && <div className="rounded-2xl bg-zinc-100 px-4 py-3 text-sm text-zinc-700">Test mode: Stripe isn&apos;t connected, so choosing Pro switches it on without payment.</div>}
-      {p.payments === "off" && !p.admin && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Pro opens soon. You can use the Free plan until then.</div>}
+      {!p.proOpen && !p.admin && p.current !== "pro" && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">AI is unavailable right now, so new Pro sign-ups are paused. Searching on the Free plan still works.</div>}
+      {p.proOpen && p.payments === "off" && !p.admin && <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Pro opens soon. You can use the Free plan until then.</div>}
 
       {p.admin ? (
         <div className="card p-6">
@@ -105,8 +106,8 @@ export default function BillingView(p: Props) {
             p.current === id ? (
               <button className={`btn h-11 w-full ${id === "pro" ? "bg-white/10 text-white" : "bg-zinc-100 text-zinc-500"}`} disabled>Current plan</button>
             ) : id === "pro" ? (
-              <button className="btn-ticket h-11 w-full" onClick={choose} disabled={!!busy || p.payments === "off"}>
-                {busy === "pro" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Upgrade to Pro
+              <button className="btn-ticket h-11 w-full" onClick={choose} disabled={!!busy || !p.proOpen || p.payments === "off"}>
+                {busy === "pro" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {p.proOpen ? "Upgrade to Pro" : "Paused for now"}
               </button>
             ) : <p className="text-sm text-zinc-600">You go back to Free if you cancel your plan.</p>
           )} />

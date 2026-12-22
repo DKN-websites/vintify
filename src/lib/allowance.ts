@@ -32,6 +32,21 @@ export function recordUse(kind: UseKind, key: string = nanoid(10), userId = uid(
   return db.prepare("INSERT OR IGNORE INTO usage_events (user_id, kind, key) VALUES (?, ?, ?)").run(userId, kind, key).changes > 0;
 }
 
+/**
+ * An item's place in the allowance is given back if the AI fails before it has done its job, and used again
+ * once the AI works. "item_refunded" marks items waiting for that.
+ */
+export function refundItem(id: string) {
+  db.prepare("UPDATE OR REPLACE usage_events SET kind = 'item_refunded' WHERE user_id = ? AND kind = 'item' AND key = ?").run(uid(), id);
+}
+const refunded = (id: string) => !!db.prepare("SELECT 1 FROM usage_events WHERE user_id = ? AND kind = 'item_refunded' AND key = ?").get(uid(), id);
+/** A 402 reply if this item was given back and there's no room for it now, otherwise null. */
+export const itemRefused = (id: string, plan: Plan) => (refunded(id) ? noneLeft("item", plan) : null);
+/** Call when the AI has worked on an item. */
+export function rechargeItem(id: string) {
+  db.prepare("UPDATE OR REPLACE usage_events SET kind = 'item', at = datetime('now') WHERE user_id = ? AND kind = 'item_refunded' AND key = ?").run(uid(), id);
+}
+
 /** The allowances to show for a plan, such as "2 of 10 items this week". */
 export interface UsageRow { label: string; used: number; limit: number; per: Plan["period"] }
 export function usageRows(plan: Plan, userId = uid()): UsageRow[] {

@@ -14,6 +14,9 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
+/** Something the user should know before they start, such as a feature being unavailable. */
+export const Notice = ({ children }: { children: React.ReactNode }) => <p role="status" className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">{children}</p>;
+
 /** Each site's paper colour, for tags and rows that belong to that site only. */
 export const PAPER: Record<Platform, string> = { vinted: "bg-vinted", ebay: "bg-ebay", depop: "bg-depop" };
 

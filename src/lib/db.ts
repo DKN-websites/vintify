@@ -292,7 +292,7 @@ function migrate(db: Database.Database) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS usage_events (
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        kind TEXT NOT NULL,                            -- item | check | search
+        kind TEXT NOT NULL,                            -- item | item_refunded | check | search
         key TEXT NOT NULL,
         at TEXT NOT NULL DEFAULT (datetime('now')),
         PRIMARY KEY (user_id, kind, key)

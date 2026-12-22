@@ -4,6 +4,8 @@ import { mrrPence } from "@/lib/billing";
 import { activePlan, isComp, isPaying, listUsers } from "@/lib/users";
 import { usageRows } from "@/lib/allowance";
 import { Figures, PageHeader } from "@/components/ui";
+import { proOpen } from "@/lib/pro-sales";
+import { ProSalesSwitch } from "./ProSalesSwitch";
 import { ResetButton } from "./ResetButton";
 import { FreeAccessButton } from "./FreeAccessButton";
 
@@ -27,6 +29,7 @@ export default async function Admin() {
         { label: "On Pro", value: String(pro) },
         { label: "Monthly revenue", value: `£${(mrrPence(users) / 100).toFixed(2)}` },
       ]} />
+      <ProSalesSwitch open={proOpen()} />
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-zinc-100 text-left text-xs text-zinc-500">

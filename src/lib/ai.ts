@@ -4,7 +4,7 @@ import { z } from "zod/v4";
 import fs from "fs";
 import sharp from "sharp";
 import { toReadable } from "./photo";
-import { demoAllowed, requireLive } from "./mode";
+import { AiUnavailableError, demoAllowed, requireLive } from "./mode";
 import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
@@ -54,10 +54,14 @@ async function parsed<R extends { stop_reason: string | null }>(run: () => Promi
     return res;
   };
   try {
-    return await once();
+    return await once().catch((e) => { if (again(e)) return once(); throw e; });
   } catch (e) {
-    if (!again(e)) throw e;
-    return once().catch((e2) => { throw again(e2) ? new Error("The AI's answer came back incomplete. Please try again.") : e2; });
+    if (again(e)) throw new Error("The AI's answer came back incomplete. Please try again.");
+    if (!(e instanceof Anthropic.APIError)) throw e;
+    // Never show the service's own words: they are about the owner's account.
+    console.error("[vintify] AI request failed", e.status, e.message);
+    const badRequest = e.status === 400 && !/credit balance|billing/i.test(e.message);
+    throw badRequest ? new Error("The AI couldn't read that. Please try again, or use different photos.") : new AiUnavailableError();
   }
 }
 
@@ -150,6 +154,20 @@ export async function writeListings(
       : (l.fields as Record<string, string>);
     return enforce({ platform: p, title: l.title, description: l.description, hashtags: l.hashtags, fields, price });
   });
+}
+
+/** A plain listing made only from what the seller typed, for them to finish by hand. No AI. */
+export function starterListings(a: ItemAttributes, pricing: PricingResult | null, platforms: Platform[]): ListingDraft[] {
+  const known = (v: string) => (v && v.toLowerCase() !== "unknown" ? v : "");
+  const size = known(a.size), condition = a.condition.replace(/_/g, " ");
+  const name = [a.brand, a.model_name, a.item_type].filter(Boolean).join(" ");
+  const title = [name, a.colour, size && `Size ${size}`].filter(Boolean).join(" ");
+  const description = [
+    title, `Condition: ${condition}`, a.material && `Material: ${a.material}`, a.flaws.length > 0 && `Flaws: ${a.flaws.join(", ")}`,
+    "Measurements: pit to pit __ cm, length __ cm",
+  ].filter(Boolean).join("\n");
+  const fields = Object.fromEntries(Object.entries({ Category: a.category, Brand: a.brand, Size: size, Condition: condition, Colour: a.colour, Material: a.material }).filter(([, v]) => v));
+  return platforms.map((platform) => enforce({ platform, title, description, hashtags: [], fields, price: pricing?.suggested_price ?? 0 }));
 }
 
 /** Hard-enforce platform limits regardless of what the model returned. */

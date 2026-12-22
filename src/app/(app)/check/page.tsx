@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { pageUser, runAs } from "@/lib/auth";
 import { listChecks } from "@/lib/check";
+import { proOpen } from "@/lib/pro-sales";
+import { Notice } from "@/components/ui";
 import { ProOnly } from "@/components/ProOnly";
 import CheckView from "./CheckView";
 
@@ -41,7 +43,7 @@ export default async function CheckPage() {
   const { user, plan } = await pageUser();
   return (
     <>
-      {plan.checks ? <Suspense><CheckView /></Suspense>
+      {plan.checks ? <>{!proOpen() && <Notice>AI is unavailable right now, so checks may not work. A check that fails doesn&apos;t use up your allowance.</Notice>}<Suspense><CheckView /></Suspense></>
         : <ProOnly title="Check for fakes with Pro" body="The Fakeometer looks at the photos of any listing, tells you how likely it is to be fake, and says whether it is worth the price." />}
       {runAs(user, () => Recent())}
     </>

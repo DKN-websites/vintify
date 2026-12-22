@@ -9,6 +9,8 @@ import SellHelper from "./SellHelper";
 import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
 
 const CONDITIONS: Condition[] = ["new_with_tags", "new_without_tags", "very_good", "good", "satisfactory"];
+/** Where a seller starts when they fill in the details themselves. */
+const BLANK: ItemAttributes = { brand: "", item_type: "", category: "", gender: "unisex", size: "", colour: "", material: "", condition: "very_good", flaws: [], style_keywords: [], era: "", model_name: "", search_query: "", confidence: 1 };
 const pretty = (s: string) => s.replace(/_/g, " ");
 
 async function call(url: string, init?: RequestInit): Promise<Item> {
@@ -25,6 +27,7 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
   const [platforms, setPlatforms] = useState<Platform[]>([...PLATFORMS]);
   const ran = useRef(false);
   /** Typing that isn't saved yet, so the AI buttons can ask before replacing it. */
+  const [byHand, setByHand] = useState(false);
   const [unsaved, setUnsaved] = useState({ details: false, listings: false });
   const onDetailsDirty = useCallback((d: boolean) => setUnsaved((u) => (u.details === d ? u : { ...u, details: d })), []);
   const onListingsDirty = useCallback((d: boolean) => setUnsaved((u) => (u.listings === d ? u : { ...u, listings: d })), []);
@@ -64,6 +67,8 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
   }, [auto, item, run, router]);
 
   const save = (patch: Partial<Item>) => run("Saving…", () => call(`/api/items/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) })).catch(() => {});
+  const saveDetails = (d: ItemAttributes) => save({ attributes: { ...d, search_query: d.search_query || [d.brand, d.model_name, d.item_type].filter(Boolean).join(" ") } });
+  const writeMyself = () => void run("Setting up your listings…", () => call(`/api/items/${item.id}/listings`, { method: "POST", body: JSON.stringify({ platforms, manual: true }) })).catch(() => {});
   const setStatus = (platform: Platform, action: "listed" | "sold" | "delisted", url?: string) =>
     run("Updating inventory…", () => call(`/api/items/${item.id}/platforms`, { method: "POST", body: JSON.stringify({ platform, action, url }) })).catch(() => {});
 
@@ -79,7 +84,7 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold text-ink sm:text-[28px]">{a ? `${a.brand} ${a.model_name || ""} ${a.item_type}`.replace(/\s+/g, " ") : "New item"}</h1>
+        <h1 className="text-2xl font-semibold text-ink sm:text-[28px]">{a ? `${a.brand} ${a.model_name || ""} ${a.item_type}`.replace(/\s+/g, " ").trim() || "New item" : "New item"}</h1>
         <span className={`badge capitalize ${STATUS_BADGE[item.status]}`}>{item.status}{item.sold_platform ? ` on ${PLATFORM_RULES[item.sold_platform].name}` : ""}</span>
         <button onClick={remove} className="btn-ghost btn-sm ml-auto hover:text-red-600">Delete item</button>
       </div>
@@ -101,7 +106,9 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
             <h2 className="text-base font-semibold text-ink">Item details</h2>
             <button className="btn-ghost" onClick={identify} disabled={!!step}>{a ? "Re-identify" : "Identify"}</button>
           </div>
-          {a ? <Attributes attrs={a} onSave={(attributes) => save({ attributes })} busy={!!step} onDirty={onDetailsDirty} /> : <p className="text-sm text-zinc-500">Not identified yet.</p>}
+          {a ? <Attributes attrs={a} onSave={saveDetails} busy={!!step} onDirty={onDetailsDirty} />
+            : byHand ? <Attributes attrs={BLANK} onSave={saveDetails} busy={!!step} onDirty={onDetailsDirty} />
+            : <div className="space-y-3"><p className="text-sm text-zinc-600">No details yet. Let the AI read your photos, or type them in.</p><button className="btn-ghost" onClick={() => setByHand(true)} disabled={!!step}>Fill in by hand</button></div>}
         </section>
 
         <section className="card space-y-4 p-5">
@@ -129,7 +136,10 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
         {item.listings ? (
           <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} onItem={setItem} onDirty={onListingsDirty} busy={!!step} />
         ) : (
-          <p className="text-sm text-zinc-500">No listings yet.</p>
+          <div className="space-y-3">
+            <p className="text-sm text-zinc-600">{a ? "No listings yet. Let the AI write them, or start from your item details and write them yourself." : "Add the item details first."}</p>
+            {a && <button className="btn-ghost" onClick={writeMyself} disabled={!!step || !platforms.length}>Write them myself</button>}
+          </div>
         )}
       </section>
     </div>

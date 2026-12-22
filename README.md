@@ -91,6 +91,8 @@ Anyone can sign up with an email and password. They start on Free, and Pro is pa
 
 Weeks start on Monday (UTC). The same search counts once a day. People who subscribed before the free plan keep their monthly limits: Base (£5, 40 items and checks, no longer sold) and early Pro (150 items and checks, `users.early_pro`). The owner has the early Pro limits.
 
+**Pausing Pro**: new Pro sign-ups start paused. The owner turns them on (and off) on the Admin page (`src/lib/pro-sales.ts`). While paused, the site says the AI is unavailable; existing subscribers are unaffected. If the AI fails (for example, no API credit), people see "AI is unavailable right now", nothing is taken from their allowance, and items can be filled in by hand.
+
 Plans live in `src/lib/plans.ts` and limits are enforced in `src/lib/allowance.ts`. Each item allows up to 6 AI runs, so one item can't be regenerated endlessly. Every query is scoped to the signed-in user (`src/lib/context.ts`), and eBay connections and extension keys are per user.
 
 - **Owner**: the account whose email matches `VINTIFY_ADMIN_EMAIL` gets Pro for free and the Admin page (accounts, subscribers, monthly revenue). Data created before accounts existed is moved to the owner on first sign-up.

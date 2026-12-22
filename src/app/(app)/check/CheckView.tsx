@@ -122,7 +122,7 @@ export default function CheckView() {
             {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking…</> : <><ScanSearch className="h-4 w-4" /> Check it</>}
           </button>
           {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}{useExt && <a href="/settings" className="ml-1 font-semibold underline">Get the extension</a>}</p>}
-          <p className="text-[11px] leading-relaxed text-zinc-400">Each check uses one item from your monthly allowance. Photos are checked and then discarded.</p>
+          <p className="text-[11px] leading-relaxed text-zinc-400">Each check uses one of your plan&apos;s checks. Photos are checked and then discarded.</p>
         </div>
       </form>
 
