@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { BellRing, CalendarClock, ClipboardCopy, Download, RefreshCw } from "lucide-react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
-import { BEST_TIMES, REPOST_TIPS, friendlyTime, goodTimeNow, listingHealth, nextBestTime } from "@/lib/selling";
+import { jsonBody, OFFLINE, send } from "@/lib/send";
+import { BEST_TIMES, REFRESH_TIPS, friendlyTime, goodTimeNow, listingHealth, nextBestTime } from "@/lib/selling";
 import type { ListingDraft, Platform } from "@/lib/types";
 
 interface Reminder { platform: Platform; kind: "post" | "repost"; due_at: string }
@@ -19,10 +20,10 @@ const HEALTH_STYLE = {
 /**
  * The listing helper under each platform's listing: copy everything in one go, save the cleaned-up
  * photos to the phone, see the best time to post, get a reminder, and (once it's live) check whether
- * it's getting enough views or needs reposting.
+ * it's getting enough views or needs a refresh.
  */
-export default function SellHelper({ item, listing, onItem, onRepost, busy }: {
-  item: Item; listing: ListingDraft; onItem: (i: Item) => void; onRepost: (url?: string) => void; busy: boolean;
+export default function SellHelper({ item, listing, onItem, onRefreshed, busy }: {
+  item: Item; listing: ListingDraft; onItem: (i: Item) => void; onRefreshed: () => void; busy: boolean;
 }) {
   const p = listing.platform;
   const site = PLATFORM_RULES[p].name;
@@ -40,18 +41,19 @@ export default function SellHelper({ item, listing, onItem, onRepost, busy }: {
   const flash = (m: string) => { setMsg(m); setErr(""); setTimeout(() => setMsg(""), 2500); };
 
   // ---- copy and photos ----
-  const whole = [listing.title, listing.description, `Price: £${listing.price}`, ...Object.entries(listing.fields).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n\n");
+  const whole = [listing.title, listing.description, listing.price > 0 && `Price: £${listing.price}`, ...Object.entries(listing.fields).map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join("\n\n");
   async function copyAll() {
     await navigator.clipboard.writeText(whole);
     flash("Copied. Paste it into the notes app or straight into " + site + ".");
   }
   async function savePhotos() {
     setErr("");
-    const files = await Promise.all(item.photos.map(async (ph, i) => {
+    const files = await Promise.all<File>(item.photos.map(async (ph, i) => {
       const name = ph.enhanced_file ?? ph.original_file;
       const blob = await (await fetch(`/api/files/${name}`)).blob();
       return new File([blob], `photo-${i + 1}.jpg`, { type: blob.type || "image/jpeg" });
-    }));
+    })).catch(() => null);
+    if (!files) return setErr(OFFLINE);
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (nav.canShare?.({ files }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
       try { await navigator.share({ files, title: listing.title || "Photos" }); return; } catch { /* cancelled: fall back to downloads */ }
@@ -66,10 +68,9 @@ export default function SellHelper({ item, listing, onItem, onRepost, busy }: {
 
   // ---- reminders ----
   async function remind(kind: "post" | "repost", cancel = false) {
-    const res = await fetch(`/api/items/${item.id}/reminders`, { method: cancel ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ platform: p, kind }) });
-    const j = await res.json();
-    if (!res.ok) return setErr(j.error);
-    setReminders(j.reminders);
+    const res = await send(`/api/items/${item.id}/reminders`, jsonBody({ platform: p, kind }, cancel ? "DELETE" : "POST"));
+    if (!res.ok) return setErr(res.error);
+    setReminders(res.data.reminders);
     if (!cancel) flash("Reminder set. You'll get a notification in Vintify.");
   }
   const reminder = (kind: "post" | "repost") => reminders.find((r) => r.platform === p && r.kind === kind);
@@ -82,15 +83,12 @@ export default function SellHelper({ item, listing, onItem, onRepost, busy }: {
   useEffect(() => { setViews(pl?.views?.toString() ?? ""); setLikes(pl?.likes?.toString() ?? ""); }, [pl?.views, pl?.likes]);
   const num = (s: string) => (s.trim() === "" ? null : Math.max(0, Math.round(Number(s))));
   async function saveStats() {
-    const res = await fetch(`/api/items/${item.id}/stats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ platform: p, views: num(views), likes: num(likes) }) });
-    const j = await res.json();
-    if (!res.ok) return setErr(j.error);
-    onItem(j);
+    const res = await send<Item>(`/api/items/${item.id}/stats`, jsonBody({ platform: p, views: num(views), likes: num(likes) }));
+    if (!res.ok) return setErr(res.error);
+    onItem(res.data);
     flash("Saved.");
   }
   const health = live ? listingHealth(pl!.listed_at ?? pl!.updated_at, pl!.views, pl!.likes, now) : null;
-  const [newUrl, setNewUrl] = useState("");
-  const [reposting, setReposting] = useState(false);
 
   const postRem = reminder("post"), repostRem = reminder("repost");
   return (
@@ -141,29 +139,23 @@ export default function SellHelper({ item, listing, onItem, onRepost, busy }: {
           <p className="text-zinc-600">{health.detail}</p>
           {p !== "ebay" && (
             <div className="flex flex-wrap items-end gap-2">
-              <label className="block"><span className="text-xs text-zinc-500">Views</span><input className="input w-24" inputMode="numeric" value={views} onChange={(e) => setViews(e.target.value.replace(/\D/g, ""))} /></label>
-              <label className="block"><span className="text-xs text-zinc-500">{p === "vinted" ? "Favourites" : "Likes"}</span><input className="input w-24" inputMode="numeric" value={likes} onChange={(e) => setLikes(e.target.value.replace(/\D/g, ""))} /></label>
+              <label className="block"><span className="mb-1 block text-xs text-zinc-600">Views</span><input className="input w-24" inputMode="numeric" value={views} onChange={(e) => setViews(e.target.value.replace(/\D/g, ""))} /></label>
+              <label className="block"><span className="mb-1 block text-xs text-zinc-600">{p === "vinted" ? "Favourites" : "Likes"}</span><input className="input w-24" inputMode="numeric" value={likes} onChange={(e) => setLikes(e.target.value.replace(/\D/g, ""))} /></label>
               <button className="btn-ghost" disabled={busy || (views === "" && likes === "")} onClick={saveStats}>Save</button>
             </div>
           )}
           {p !== "ebay" && <p className="text-xs text-zinc-500">Find these on your listing in {site}. On a computer, the Vintify extension can read them for you: open your listing and press <i>Send views to Vintify</i>.</p>}
           {(health.level === "slow" || health.level === "repost") && (
             <>
-              <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-700">{REPOST_TIPS[p].map((t) => <li key={t}>{t}</li>)}</ul>
+              <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-700">{REFRESH_TIPS[p].map((t) => <li key={t}>{t}</li>)}</ul>
               <div className="flex flex-wrap items-center gap-2">
                 {repostRem ? (
-                  <span className="text-xs text-zinc-600"><BellRing className="mr-1 inline h-3.5 w-3.5" />Repost reminder: {friendlyTime(new Date(repostRem.due_at), now)}. <button className="underline" onClick={() => remind("repost", true)}>Cancel</button></span>
+                  <span className="text-xs text-zinc-600"><BellRing className="mr-1 inline h-3.5 w-3.5" />Reminder set: {friendlyTime(new Date(repostRem.due_at), now)}. <button className="underline" onClick={() => remind("repost", true)}>Cancel</button></span>
                 ) : !goodNow && (
-                  <button className="btn-ghost btn-sm" onClick={() => remind("repost")}><BellRing className="h-4 w-4" /> Remind me to repost {friendlyTime(next, now).toLowerCase()}</button>
+                  <button className="btn-ghost btn-sm" onClick={() => remind("repost")}><BellRing className="h-4 w-4" /> Remind me {friendlyTime(next, now).toLowerCase()}</button>
                 )}
-                {p !== "ebay" && <button className="btn-ghost btn-sm" onClick={() => setReposting(true)}><RefreshCw className="h-4 w-4" /> I&apos;ve reposted it</button>}
+                {p !== "ebay" && <button className="btn-ghost btn-sm" disabled={busy} title="Starts counting its days and views again" onClick={onRefreshed}><RefreshCw className="h-4 w-4" /> I&apos;ve updated it</button>}
               </div>
-              {reposting && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <input className="input max-w-xs" placeholder={`New ${site} link (optional)`} value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
-                  <button className="btn-primary btn-sm" disabled={busy} onClick={() => { onRepost(newUrl || undefined); setNewUrl(""); setReposting(false); }}>Save</button>
-                </div>
-              )}
             </>
           )}
         </div>

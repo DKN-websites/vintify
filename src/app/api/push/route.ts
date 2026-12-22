@@ -14,7 +14,7 @@ export const POST = withUser(async (req, _ctx, user) => {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "This browser's alerts aren't supported." }, { status: 400 });
   savePush(parsed.data.endpoint, parsed.data.keys.p256dh, parsed.data.keys.auth);
-  const sent = await sendPush(user.id, { title: "Vintify alerts are on", body: "You'll hear about sales and when to post or repost.", href: "/selling", tag: "vintify-on" });
+  const sent = await sendPush(user.id, { title: "Vintify alerts are on", body: "You'll hear about sales and when to post or freshen up a listing.", href: "/selling", tag: "vintify-on" });
   return NextResponse.json({ ok: true, sent });
 });
 

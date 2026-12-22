@@ -504,7 +504,7 @@
     wireBack();
   }
   // ======================================================================
-  // 4b. Views and likes on your own listing, so Vintify can tell you when to repost
+  // 4b. Views and likes on your own listing, so Vintify can tell you when to refresh it
   // ======================================================================
   // Reads the numbers shown on this page only. You check them before anything is sent.
   function readStats() {
@@ -544,7 +544,7 @@
       set(`<div class="t" style="font-weight:700">${esc(r.data.name)}</div>
         <div style="margin-top:8px;font-size:16px;font-weight:800;color:${col}">${esc(h.title)}</div>
         <div class="note">${esc(h.detail)}</div>
-        <div class="muted" style="margin-top:8px">Saved. Vintify will remind you if it needs reposting.</div>${back()}`);
+        <div class="muted" style="margin-top:8px">Saved. Vintify will remind you if it needs a refresh.</div>${back()}`);
       wireBack();
     };
   }

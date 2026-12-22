@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, CircleAlert, ExternalLink, Loader2, LogOut, Plug, Puzzle, ShieldCheck } from "lucide-react";
+import { jsonBody, send, type Sent } from "@/lib/send";
 import { PageHeader } from "@/components/ui";
 
 interface Status {
@@ -36,18 +37,19 @@ export default function SettingsView({ ai, ebayKeys, email, planName, admin, app
   const [err, setErr] = useState("");
 
   const load = async () => {
-    const j: Status = await (await fetch("/api/ebay/status")).json();
-    setS(j); setPostcode(j.postcode);
+    const res = await send<Status>("/api/ebay/status");
+    if (!res.ok) return setErr(res.error);
+    setS(res.data); setPostcode(res.data.postcode);
   };
   useEffect(() => { load(); }, []);
 
-  async function act(name: string, fn: () => Promise<Response>) {
+  async function act(name: string, fn: () => Promise<Sent<unknown>>) {
     setBusy(name); setErr("");
     const res = await fn();
-    if (!res.ok) setErr((await res.json()).error ?? "Something went wrong");
-    await load(); setBusy("");
+    if (res.ok) await load(); else setErr(res.error);
+    setBusy("");
   }
-  const post = (url: string, body?: unknown) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const post = (url: string, body?: unknown) => send(url, body ? jsonBody(body) : { method: "POST" });
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -56,7 +58,7 @@ export default function SettingsView({ ai, ebayKeys, email, planName, admin, app
       {err && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</div>}
 
       <section className="card p-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-ink">eBay selling</h2>
             <p className="text-sm text-zinc-500">Publish listings to eBay in one click, and mark items sold automatically when they sell there.</p>
@@ -118,16 +120,16 @@ export default function SettingsView({ ai, ebayKeys, email, planName, admin, app
         </div>
       </section>}
 
-      <section className="card flex items-center justify-between gap-4 p-6">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="h-5 w-5 text-brand-600" />
-          <div><h2 className="font-semibold text-ink">Account</h2><p className="text-sm text-zinc-500">{email} · {planName} · <a href="/billing" className="text-brand-700 hover:underline">Plan and billing</a></p></div>
+      <section className="card flex flex-wrap items-center justify-between gap-4 p-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <ShieldCheck className="h-5 w-5 shrink-0 text-brand-600" />
+          <div className="min-w-0"><h2 className="font-semibold text-ink">Account</h2><p className="text-sm break-words text-zinc-500">{email} · {planName} · <a href="/billing" className="text-brand-700 hover:underline">Plan and billing</a></p></div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {!admin && <button className="btn-ghost text-red-600" onClick={async () => {
             if (!confirm("Delete your account? This cancels your plan and permanently deletes your items and photos.")) return;
-            const r = await fetch("/api/account", { method: "DELETE" });
-            if (r.ok) window.location.href = "/"; else alert((await r.json()).error);
+            const r = await send("/api/account", { method: "DELETE" });
+            if (r.ok) window.location.href = "/"; else setErr(r.error);
           }}>Delete account</button>}
           <button className="btn-ghost" onClick={async () => { await post("/api/auth/logout"); window.location.href = "/"; }}><LogOut className="h-4 w-4" /> Sign out</button>
         </div>
@@ -156,7 +158,7 @@ function EbaySetupSteps({ appUrl }: { appUrl: string }) {
         <li>Pick <b>OAuth</b> (not Auth&apos;n&apos;Auth) and paste these three addresses:
           <div className="mt-1 space-y-1">
             {urls.map(([k, v]) => (
-              <div key={k} className="flex flex-wrap items-center gap-2 text-xs"><span className="w-44 shrink-0">{k}</span><code className="rounded bg-zinc-100 px-1.5 py-0.5">{v}</code><button className="text-brand-700 hover:underline" onClick={() => copy(v)}>{copied === v ? "Copied" : "Copy"}</button></div>
+              <div key={k} className="flex flex-wrap items-center gap-2 text-xs"><span className="w-44 shrink-0">{k}</span><code className="min-w-0 rounded bg-zinc-100 px-1.5 py-0.5 break-all">{v}</code><button className="text-brand-700 hover:underline" onClick={() => copy(v)}>{copied === v ? "Copied" : "Copy"}</button></div>
             ))}
           </div>
         </li>

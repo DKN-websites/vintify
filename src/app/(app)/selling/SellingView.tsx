@@ -81,7 +81,7 @@ export default function SellingView({ board: b }: { board: Board }) {
               {todo.map((t) => <TodoRow key={t.key} t={t} act={act} busy={working} />)}
             </div>
           ) : (
-            <p className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-surface p-4 text-sm text-zinc-700"><Check className="h-4 w-4 shrink-0 text-brand-700" /> All done. Anything that sells or needs reposting shows up here.</p>
+            <p className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-surface p-4 text-sm text-zinc-700"><Check className="h-4 w-4 shrink-0 text-brand-700" /> All done. Anything that sells or needs a refresh shows up here.</p>
           )}
           {b.todo.length > TODO_SHORT && <button className="btn-ghost" onClick={() => setAllTodo(!allTodo)}>{allTodo ? "Show less" : `Show all ${b.todo.length}`}</button>}
         </section>
@@ -166,7 +166,7 @@ function TodoRow({ t, act, busy }: { t: Todo; act: Act; busy: boolean }) {
   const [selling, setSelling] = useState(false);
   const text = t.kind === "delist" ? { h: `Take it down from ${name(t.platform)}`, d: `It sold${t.soldOn ? ` on ${name(t.soldOn)}` : ""}. Remove this one so you don't sell it twice.` }
     : t.kind === "sold" ? { h: t.gone ? `Did it sell on ${name(t.platform)}?` : `Looks sold on ${name(t.platform)}`, d: t.gone ? `It's no longer on your ${name(t.platform)} page.` : `${name(t.platform)} shows it as sold.` }
-    : t.kind === "repost" ? { h: `Repost it on ${name(t.platform)}`, d: t.detail }
+    : t.kind === "repost" ? { h: `Freshen it up on ${name(t.platform)}`, d: t.detail }
     : { h: "Ready to post", d: "The listing is written but it isn't up anywhere yet." };
   return (
     <div className="p-4">
@@ -181,7 +181,7 @@ function TodoRow({ t, act, busy }: { t: Todo; act: Act; busy: boolean }) {
           <div className="flex w-full gap-2 *:min-h-11 *:flex-1 md:w-auto md:shrink-0 md:*:min-h-9 md:*:flex-none">
             {t.kind === "delist" && <>{t.url && <Open url={t.url} p={t.platform} />}<button className="btn-primary btn-sm" disabled={busy} onClick={() => act(t.key, `/api/items/${t.itemId}/platforms`, { platform: t.platform, action: "delisted" })}>I&apos;ve removed it</button></>}
             {t.kind === "sold" && <><button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>No, I took it down</button><button className="btn-primary btn-sm" disabled={busy} onClick={() => setSelling(true)}>Yes, it sold</button></>}
-            {t.kind === "repost" && <>{t.url && <Open url={t.url} p={t.platform} />}{t.itemId ? <Link className="btn-ghost btn-sm" href={`/items/${t.itemId}`}>How to repost</Link> : <button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>I&apos;ve taken it down</button>}</>}
+            {t.kind === "repost" && <>{t.url && <Open url={t.url} p={t.platform} />}{t.itemId ? <Link className="btn-ghost btn-sm" href={`/items/${t.itemId}`}>See tips</Link> : <button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(t.key, `/api/page-listings/${t.pageId}`, { action: "removed" })}>I&apos;ve taken it down</button>}</>}
             {t.kind === "post" && <Link className="btn-ghost btn-sm" href={`/items/${t.itemId}`}>Post it</Link>}
           </div>
         )}

@@ -13,6 +13,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "better-sqlite3": "^13.2.0",
+    "libheif-js": "^1.23.7",
     "lucide-react": "^1.90.0",
     "nanoid": "^6.0.2",
     "next": "15.5.29",

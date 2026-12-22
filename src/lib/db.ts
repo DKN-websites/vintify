@@ -10,7 +10,10 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const g = globalThis as unknown as { __vintifyDb?: Database.Database };
 
 function open() {
-  const db = new Database(path.join(DATA_DIR, "vintify.db"));
+  // `next build` imports every route in parallel workers, which would fight over one new file (SQLITE_BUSY)
+  // and fail the deploy, so each gets its own throwaway database. Running the site uses the real file.
+  const building = process.env.NEXT_PHASE === "phase-production-build";
+  const db = new Database(building ? ":memory:" : path.join(DATA_DIR, "vintify.db"));
   db.pragma("busy_timeout = 15000");
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");

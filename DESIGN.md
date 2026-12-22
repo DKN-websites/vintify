@@ -1,6 +1,6 @@
 # Design
 
-Recorded from the built home page (`src/app/page.tsx`) and Selling page (`src/app/(app)/selling/`). Tokens live in `src/app/globals.css`.
+Recorded from the built home page (`src/app/page.tsx`) and Selling page (`src/app/(app)/selling/`), then carried across the rest of the app. Tokens live in `src/app/globals.css`.
 
 ## Idea
 One garment on a rail with three price tickets, one per site. When one sells, the other two come down. The ticket is the thread between the public site and the app.
@@ -24,6 +24,9 @@ In the app, `brand` green stays the action colour and `zinc` the neutrals. Dark 
 - `.ticket`, with `.ticket-sm` for lists: coloured card with a punched hole, coloured by `ticket-<site>`. `data-state` is `up`, `sold` or `down`.
 - `Garment`: drawn clothes in one shared frame. Use for examples, never in place of a seller's own photo.
 - `btn-ticket`: the main action on green. `btn-primary` is the main action in the app.
+- `Figures`: key numbers in one panel split by hairlines. `SectionHead`: section title, count and "see all" link. `SEGMENTS` / `segment()`: the bar of filters above a list, `field` green when chosen. All in `src/components/ui.tsx`.
+- `PAPER`: a site's colour on its tabs, tags and rows. A listing that isn't live drops the site colour and shows its state instead.
+- Icons sit on a flat tint (`brand-50` and friends) or on nothing. No gradient tiles.
 
 ## Rules
 - Label example items, prices and profits as examples.

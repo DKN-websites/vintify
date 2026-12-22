@@ -11,7 +11,7 @@ import type { Platform } from "./types";
 
 /**
  * Listing helper (server side): the views and likes a seller reads off their own listing,
- * "post it now" reminders, and repost reminders for listings that aren't getting seen.
+ * "post it now" reminders, and reminders to refresh listings that aren't getting seen.
  * Vinted and Depop have no API, so nothing here contacts them.
  */
 
@@ -64,7 +64,7 @@ export function listReminders(itemId: string): Reminder[] {
   return db.prepare("SELECT id, item_id, platform, kind, due_at, sent_at FROM post_reminders WHERE user_id = ? AND item_id = ? AND sent_at IS NULL ORDER BY due_at").all(uid(), itemId) as Reminder[];
 }
 
-/** Reminds the seller to post (or repost) at the next good time for that site, or at the time given. */
+/** Reminds the seller to post (or, for "repost", to freshen a listing up) at the next good time for that site, or at the time given. */
 export function setReminder(itemId: string, platform: Platform, kind: "post" | "repost", at?: string | null) {
   if (!getItem(itemId)) throw new Error("Item not found");
   const due = at ? new Date(at) : nextBestTime(platform);
@@ -89,7 +89,7 @@ export function sendDueReminders() {
     const site = PLATFORM_RULES[r.platform].name;
     const name = itemName(r.item_id);
     if (r.kind === "post") notify("reminder", `Good time to post: ${name} on ${site}`, `Lots of buyers are on ${site} right now. Open the item, copy the listing and post it.`, `/items/${r.item_id}`, `remind:${r.id}:${r.due_at}`);
-    else notify("reminder", `Repost now: ${name} on ${site}`, `It's a busy time on ${site}. Delete the old listing and post it again so it shows as new.`, `/items/${r.item_id}`, `remind:${r.id}:${r.due_at}`);
+    else notify("reminder", `Freshen up your ${name} on ${site}`, `It's a busy time on ${site}. Change the first photo, lower the price a little or send an offer to people who liked it.`, `/items/${r.item_id}`, `remind:${r.id}:${r.due_at}`);
     db.prepare("UPDATE post_reminders SET sent_at = datetime('now') WHERE id = ?").run(r.id);
   }
   return due.length;
@@ -108,11 +108,11 @@ export function checkListingHealth() {
     const name = itemName(r.item_id);
     const key = `health:${r.item_id}:${r.platform}:${r.listed_at}`;
     if (h.level === "check") {
-      notify("reminder", `How's your ${name} doing on ${site}?`, `It's been up a few days. Open it on ${site}, then type its views and likes into Vintify to see if it needs reposting.`, `/items/${r.item_id}`, `${key}:check`);
+      notify("reminder", `How's your ${name} doing on ${site}?`, `It's been up a few days. Open it on ${site}, then type its views and likes into Vintify to see if it needs a refresh.`, `/items/${r.item_id}`, `${key}:check`);
       n++;
     } else if (h.level === "repost" && r.stats_at) {
       // 14+ day listings are covered by the stale check; this one is for low views the seller reported.
-      notify("stale", `Repost your ${name} on ${site}`, `${h.detail} Next good time: ${friendlyTime(nextBestTime(r.platform))}.`, `/items/${r.item_id}`, `${key}:repost`);
+      notify("stale", `Freshen up your ${name} on ${site}`, `${h.detail} Next busy time: ${friendlyTime(nextBestTime(r.platform))}.`, `/items/${r.item_id}`, `${key}:repost`);
       n++;
     }
   }

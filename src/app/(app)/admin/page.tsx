@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
-import { Coins, Crown, Users, UserCheck } from "lucide-react";
 import { pageUser } from "@/lib/auth";
 import { mrrPence } from "@/lib/billing";
 import { activePlan, isComp, itemsUsedThisMonth, listUsers } from "@/lib/users";
-import { PageHeader, StatCard } from "@/components/ui";
+import { Figures, PageHeader } from "@/components/ui";
 import { ResetButton } from "./ResetButton";
 import { FreeAccessButton } from "./FreeAccessButton";
 
@@ -21,12 +20,12 @@ export default async function Admin() {
   return (
     <div className="space-y-8">
       <PageHeader title="Admin" subtitle="Accounts, subscriptions and revenue." />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard icon={Users} label="Accounts" value={String(users.length)} tone="sky" />
-        <StatCard icon={UserCheck} label="Paying subscribers" value={String(paying.length)} hint={free ? `+ ${free} with free access` : undefined} tone="brand" />
-        <StatCard icon={Crown} label="On Pro" value={String(pro)} tone="violet" />
-        <StatCard icon={Coins} tone="amber" label="Monthly revenue" value={`£${(mrrPence(users) / 100).toFixed(2)}`} />
-      </div>
+      <Figures items={[
+        { label: "Accounts", value: String(users.length) },
+        { label: "Paying subscribers", value: String(paying.length), hint: free ? `+ ${free} with free access` : undefined },
+        { label: "On Pro", value: String(pro) },
+        { label: "Monthly revenue", value: `£${(mrrPence(users) / 100).toFixed(2)}` },
+      ]} />
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-zinc-100 text-left text-xs text-zinc-500">
