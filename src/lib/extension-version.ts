@@ -1,2 +1,2 @@
 /** Bump with extension/manifest.json, so browsers never hand out a cached older zip. */
-export const EXTENSION_ZIP = "/vintify-extension.zip?v=1.4.1";
+export const EXTENSION_ZIP = "/vintify-extension.zip?v=1.5.0";

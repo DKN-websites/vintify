@@ -1,4 +1,4 @@
-import { Zap, Bot, Download, PencilLine, Radar, ScanSearch, RefreshCw, MonitorSmartphone, BellRing } from "lucide-react";
+import { Zap, Bot, Download, PencilLine, Radar, ScanSearch, RefreshCw, MonitorSmartphone, BellRing, Store } from "lucide-react";
 import { EXTENSION_ZIP } from "@/lib/extension-version";
 import ExtensionCard from "@/components/ExtensionCard";
 import { PageHeader } from "@/components/ui";
@@ -10,6 +10,7 @@ const FEATURES = [
   { icon: PencilLine, color: "from-emerald-400 to-teal-500", title: "Fill sell forms", body: "On the Vinted or Depop sell page, pick an item and it fills the photos, title, description and price. You press Post." },
   { icon: ScanSearch, color: "from-violet-400 to-fuchsia-500", title: "Fakeometer on any listing", body: "Open a Vinted or Depop listing and click Check this listing to see the fake risk and whether it's worth buying." },
   { icon: Radar, color: "from-amber-400 to-orange-500", title: "Score deals", body: "On search results, every listing on screen gets a profit score. Save the good ones to your Deals." },
+  { icon: Store, color: "from-orange-400 to-amber-500", title: "Your listings in one place", body: "Open your own Vinted or Depop page and add it to Selling, so you see everything you have up on one screen." },
   { icon: RefreshCw, color: "from-sky-400 to-blue-500", title: "Sync sales", body: "On your sold page, it marks sold items in Vintify and tells you where to delist them." },
   { icon: BellRing, color: "from-rose-400 to-pink-500", title: "Auto-search", body: "Switch it on and every 30 minutes it checks your saved deal searches on Vinted in a background tab, saves the good deals and alerts you." },
 ];
@@ -17,7 +18,7 @@ const FEATURES = [
 export default function ExtensionPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus instant search and auto-search if you switch them on." />
+      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus instant search, auto-search and watching your own pages if you switch them on." />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {FEATURES.map(({ icon: Icon, color, title, body }) => (
@@ -51,7 +52,7 @@ export default function ExtensionPage() {
 
       <ExtensionCard appUrl={process.env.APP_URL ?? ""} />
 
-      <p className="flex items-center gap-2 text-xs text-zinc-500"><Bot className="h-4 w-4" /> The extension never presses Post for you. Instant search and auto-search are off until you switch them on: they open one search at a time in a background tab of your browser, read it and close it. Vinted doesn&apos;t allow automated browsing, so use it at your own risk.</p>
+      <p className="flex items-center gap-2 text-xs text-zinc-500"><Bot className="h-4 w-4" /> The extension never presses Post for you. Instant search, auto-search and Watch my pages are off until you switch them on: they open one page at a time in a background tab of your browser, read it and close it. Vinted and Depop don&apos;t allow automated browsing, so use it at your own risk.</p>
     </div>
   );
 }

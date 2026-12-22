@@ -120,6 +120,16 @@ Vinted and Depop have no API for other apps to post, so Vintify never asks for t
 - **Is it getting seen?** Once marked listed, type in the listing's views and likes (or, on a computer, open your own listing and press *Send views to Vintify* in the extension, which reads them off the page). Vintify says whether it's doing fine, seen but not liked, liked but not sold, or needs reposting, with tips for that site, a **repost reminder** at the next good time, and **I've reposted it**, which restarts the clock.
 - **Background reminders** (every scheduler tick): due post/repost reminders; a "how's it doing?" nudge 3 days after listing if no views were entered; a repost alert when the views entered are low (under about half of 5 views a day); and the existing 14-day stale alert.
 
+## Selling dashboard and sale alerts
+
+`/selling` (`src/lib/selling-board.ts`) shows everything live on eBay, Vinted and Depop on one screen: price, days up, views, likes, what sold this month, and a to-do list (take down, confirm a sale, repost, ready to post).
+
+- **Items made in Vintify** appear once marked listed. **Listings made elsewhere** come from the seller's own Vinted or Depop page: they open it, click the extension's *Add my page to Selling*, and it scrolls the page and sends the listings to `/api/ext/my-page`. Listings are linked to Vintify items by listing id, or by an identical, unambiguous title. eBay listings made outside Vintify aren't imported.
+- **Sales**: eBay sales are checked every scheduler tick once connected. On Vinted and Depop a "Sold" label, or a listing that has left the page, raises an alert and a question on Selling. Nothing is marked sold, or ended on eBay, until the seller confirms.
+- **Watch my pages** (extension popup, off by default): opens the seller's own saved page in a background tab every 3 hours while Chrome is open. This is automated access, which both sites prohibit, and it can be tied to the signed-in account, so the popup says so. If a site asks for a check, it switches itself off.
+- **Alerts on phones and computers** (Web Push, `src/lib/push.ts`): *Turn on alerts* on Selling. Sales, take-down, repost and time-to-post alerts are pushed; deals stay in the app. iPhones need Vintify added to the Home Screen first. Signing keys are generated on first use and stored in the database.
+- **Time to post**: on Sunday, Monday and Wednesday evenings, one reminder if items are ready but not posted anywhere.
+
 ## Deploy (Railway + vintify.uk)
 
 The repo has a `Dockerfile` (Next.js standalone output) and `railway.json` (health check on `/api/health`). Data lives in SQLite and on disk, so the service needs a **volume mounted at `/data`** and **one replica**. Required variables: `SESSION_SECRET`, `VINTIFY_ADMIN_EMAIL`, `APP_URL`, and the Stripe keys; then add the Claude and eBay keys from `.env.example`. Background jobs run inside the server; on serverless hosts call `POST /api/jobs` with `Authorization: Bearer $CRON_SECRET` instead.

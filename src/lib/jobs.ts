@@ -5,6 +5,7 @@ import { scanAll } from "./deals";
 import { notify } from "./notify";
 import { syncEbaySales } from "./ebay-sync";
 import { checkListingHealth, sendDueReminders } from "./listing-helper";
+import { nudgeToPost, stalePageListings } from "./selling-board";
 import { PLATFORM_RULES } from "./platforms";
 import type { Platform } from "./types";
 
@@ -36,8 +37,8 @@ export async function runJobs(scanMinutes = 30) {
     deals = await scanAll();
     setSetting("last_deal_scan", String(Date.now()));
   }
-  const stale = checkStaleListings();
-  const reminders = sendDueReminders() + checkListingHealth();
+  const stale = checkStaleListings() + stalePageListings(STALE_DAYS);
+  const reminders = sendDueReminders() + checkListingHealth() + nudgeToPost();
   return { sales, deals, stale, reminders };
 }
 

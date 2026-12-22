@@ -1,7 +1,7 @@
 // Vintify content script for Vinted and Depop.
 //
 // Rules it follows (so your accounts stay safe):
-//  - Does nothing until you click the Vintify button, except auto-search and instant search if you switch them on.
+//  - Does nothing until you click the Vintify button, except auto-search, instant search and the Selling watcher if you switch them on.
 //  - Auto-search (off by default): the extension opens one of your saved searches in a background
 //    tab, this script scrolls it slowly like a person, reads the listings on screen and the tab closes.
 //  - Instant search (off by default): when you search on Vintify, the extension opens that search
@@ -89,16 +89,19 @@
       sold: `You're on your sales page. Vintify can find items that sold here and tell you where to remove them.`,
       browse: `Score the listings on this page against recent resale prices. Only what's on screen is read.`,
     }[kind];
+    const mine = kind === "browse" && !!profileUrl();
     const onItem = ITEM_HREF.test(location.pathname) && kind === "browse";
     set(`<div class="muted">${onItem ? `You're looking at a ${PNAME} listing. Check how likely it is to be fake and whether it's worth buying.` : hint}</div>
       ${onItem ? `<button class="btn primary" data-a="check">Check this listing (Fakeometer)</button>
       <button class="btn" data-a="stats">My listing: send views to Vintify</button>` : ""}
+      ${mine ? `<button class="btn primary" data-a="mine">Add my page to Selling</button>` : ""}
       <button class="btn ${kind === "sell" ? "primary" : ""}" data-a="fill">Fill this form from Vintify</button>
-      <button class="btn ${kind === "browse" && !onItem ? "primary" : ""}" data-a="score">Score deals on this page</button>
+      <button class="btn ${kind === "browse" && !onItem && !mine ? "primary" : ""}" data-a="score">Score deals on this page</button>
       <button class="btn ${kind === "sold" ? "primary" : ""}" data-a="sold">Sync sold items from this page</button>`);
     body.querySelector('[data-a="fill"]').onclick = pickItem;
     if (onItem) body.querySelector('[data-a="check"]').onclick = checkListing;
     if (onItem) body.querySelector('[data-a="stats"]').onclick = sendStats;
+    if (mine) body.querySelector('[data-a="mine"]').onclick = addMyPage;
     body.querySelector('[data-a="score"]').onclick = scoreDeals;
     body.querySelector('[data-a="sold"]').onclick = syncSold;
   }
@@ -538,6 +541,62 @@
   }
 
   // ======================================================================
+  // 4c. Your own page: show everything you have up on Vintify's Selling page
+  // ======================================================================
+  function profileUrl() {
+    const p = location.pathname;
+    const m = PLATFORM === "vinted" ? p.match(/^\/member\/\d+[^/]*/) : p.match(/^\/(?!(?:search|products|category|explore|sell|about|help|login|signup|brands|theme|settings|likes|bag|messages|notifications|purchases|blog)\/?$)[a-z0-9_.-]+\/?$/i);
+    return m ? location.origin + m[0] : null;
+  }
+  // Only a short label that says exactly "Sold", so a title or a "Sold" tab above the listings doesn't count.
+  const soldLabel = (card) => (card.innerText || "").length < 400 && [...card.querySelectorAll("*")].some((e) => !e.children.length && /^sold$/i.test(e.textContent.trim()));
+  function readMine() {
+    const seller = PLATFORM === "depop" ? location.pathname.split("/")[1].toLowerCase() : null;
+    return itemAnchors()
+      .filter(([href]) => !seller || new URL(href).pathname.toLowerCase().startsWith(`/products/${seller}-`)) // skip suggestions from other shops
+      .map(([href, a]) => { const { card, listing } = readCard(href, a); return { ...listing, sold: soldLabel(card) }; })
+      .filter((l) => l.title && (l.price > 0 || l.sold));
+  }
+  // Scrolls to the bottom so every listing loads. In a background tab the page may stop loading
+  // early, so only a tab you're looking at counts as the whole page.
+  async function readWholePage() {
+    const all = new Map();
+    let still = 0;
+    for (let i = 0; i < 40 && still < 3 && all.size < 500; i++) {
+      const before = all.size;
+      for (const l of readMine()) all.set(l.id, l);
+      still = all.size === before ? still + 1 : 0;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await pause(900, 900);
+    }
+    window.scrollTo(0, 0);
+    if (!all.size && askedForCheck()) return { ok: false, blocked: true };
+    return { ok: true, listings: [...all.values()].slice(0, 500), complete: still >= 3 && all.size < 500 && !document.hidden };
+  }
+  async function addMyPage() {
+    const url = profileUrl();
+    const { myPages = {} } = await chrome.storage.local.get("myPages");
+    const other = myPages[PLATFORM] && myPages[PLATFORM].split("-")[0] !== url.split("-")[0];
+    set(`<div style="font-weight:600">Is this your own ${PNAME} page?</div>
+      <div class="muted" style="margin-top:4px">Vintify scrolls down this page, reads your listings and shows them on your Selling page. Press it again any time to update them.</div>
+      ${other ? `<div class="note">You added a different ${PNAME} page before. This one will replace it.</div>` : ""}
+      <button class="btn primary" data-go>Yes, add my listings</button>${back()}`);
+    wireBack();
+    body.querySelector("[data-go]").onclick = async () => {
+      set(`<div class="muted">Reading your listings. Keep this tab open…</div>`);
+      const read = await readWholePage();
+      if (!read.listings?.length) return set(error("Couldn't see any listings on this page. Scroll down so they load, then try again.") + back()), wireBack();
+      const r = await send({ type: "myPageSave", platform: PLATFORM, url, read });
+      if (!r.ok) return set(error(r.data?.error || r.error || "That didn't work.") + back()), wireBack();
+      const n = r.data.found.length;
+      set(`<div style="font-weight:600">✓ ${r.data.live} listing${r.data.live === 1 ? "" : "s"} on your Selling page</div>
+        ${n ? `<div class="note">${n} may have sold. Open Selling on Vintify to confirm.</div>` : ""}
+        <div class="muted" style="margin-top:8px">Want this to update by itself? Click the Vintify icon in Chrome's toolbar and look for <b>Watch my pages</b>.</div>${back()}`);
+      wireBack();
+    };
+  }
+
+  // ======================================================================
   // 5. Auto-search: read a saved-search page the extension opened in the background
   // ======================================================================
   const pause = (min, max) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
@@ -569,7 +628,7 @@
     || /captcha|verify (that )?you are (a )?human|are you a (robot|human)|access denied|unusual (traffic|activity)|just a moment/i.test(`${document.title} ${(document.body?.innerText || "").slice(0, 2000)}`);
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-    const job = { autoread: autoRead, quickread: quickRead }[msg?.type];
+    const job = { autoread: autoRead, quickread: quickRead, mypageread: readWholePage }[msg?.type];
     if (!job) return false;
     job().then(reply, (e) => reply({ ok: false, error: String(e) }));
     return true;

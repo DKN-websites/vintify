@@ -2,6 +2,7 @@
 // It answers the page you're on, and, only if you switch auto-search on, checks your saved deal
 // searches every ~30 minutes by opening them one at a time in a background tab of your own browser.
 // Instant search (also off until you switch it on) does the same once, when you search on Vintify.
+importScripts("mypage.js"); // the Selling watcher
 
 async function config() {
   const { base = "", key = "" } = await chrome.storage.local.get(["base", "key"]);
@@ -289,7 +290,7 @@ async function quickRead(tabId) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  const handler = { api, image, check, autoSet, autoStatus, autoRunNow, instantStatus, instantEnable, instantSearch }[msg?.type];
+  const handler = { api, image, check, autoSet, autoStatus, autoRunNow, instantStatus, instantEnable, instantSearch, myPageSave, watchSet, watchStatus }[msg?.type];
   if (!handler) return false;
   handler(msg, sender).then(reply, (e) => reply({ ok: false, data: { error: String(e) }, error: String(e) }));
   return true; // async reply
