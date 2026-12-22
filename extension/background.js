@@ -64,7 +64,7 @@ async function check({ photos, body }) {
 // One search at a time, random pauses, a few searches per round. Off until you switch it on.
 // ======================================================================
 const ALARM = "vintify-auto";
-const AUTO_DEFAULTS = { enabled: false, vinted: true, depop: true, every: 30 };
+const AUTO_DEFAULTS = { enabled: false, every: 30 };
 const MAX_PER_ROUND = 6;          // searches per round; the rest wait for the next round
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const between = (min, max) => min + Math.random() * (max - min);
@@ -129,8 +129,7 @@ async function runAuto({ manual = false } = {}) {
   const state = await autoState({ running: Date.now(), lastError: null });
   if (!manual) await schedule();
   try {
-    const platforms = ["vinted", "depop"].filter((p) => s[p]);
-    if (!platforms.length) throw new Error("Pick Vinted, Depop or both.");
+    const platforms = ["vinted"]; // Depop is for selling only
     const r = await api({ path: "/api/ext/watches" });
     if (!r.ok) throw new Error(r.data?.error || "Couldn't load your searches.");
     const jobs = r.data.watches.flatMap((w) => platforms.map((p) => ({ w, p })));

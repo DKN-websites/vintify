@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-/** Search box for the sidebar and the Search page: finds your items and deals, and searches Vinted, eBay and Depop. */
+/** Search box for the sidebar and the Search page: finds your items and deals, and searches eBay and Vinted. */
 export function SearchBar({ className = "", autoFocus = false, big = false, placeholder = "Search clothes, e.g. Carhartt jacket" }: { className?: string; autoFocus?: boolean; big?: boolean; placeholder?: string }) {
   const router = useRouter();
   const path = usePathname();
