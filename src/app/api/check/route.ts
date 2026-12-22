@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { runCheck, saveCheck, type Source } from "@/lib/check";
 import { MAX_PHOTO_MB, readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
-import { noneLeft, recordUse } from "@/lib/allowance";
+import { noneLeft, withCheck } from "@/lib/allowance";
 import { LinkError, fetchEbayListing, fetchListingPhotos, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ export const maxDuration = 120;
 const SOURCES = new Set(["vinted", "depop", "ebay", "other"]);
 const num = (v: FormDataEntryValue | null) => { const n = Number(String(v ?? "").replace(/[£,\s]/g, "")); return v === null || String(v).trim() === "" || !isFinite(n) || n < 0 ? null : n; };
 
-/** Fakeometer + Worth it. Photos are checked in memory and never stored. Each check uses one of the plan's checks. */
+/** Fakeometer + Worth it. Saves a report with small copies of the photos. Each check uses one of the plan's checks. */
 export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   const refused = noneLeft("check", plan);
   if (refused) return refused;
@@ -58,8 +58,8 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   if (!images.length) return NextResponse.json({ error: UNREADABLE }, { status: 400 });
 
   const input = { price, postage: postage ?? 0, source: (SOURCES.has(source) ? source : "other") as Source, listing: listing ? { title: listing.title } : undefined };
-  const result = await runCheck(images, input);
-  recordUse("check");
+  const result = await withCheck(plan, () => runCheck(images, input));
+  if (result instanceof Response) return result;
   const id = await saveCheck(images, { ...input, url: listing?.url ?? (link || null) }, result);
   return NextResponse.json({ ...result, listing, id });
 });

@@ -47,6 +47,23 @@ export function rechargeItem(id: string) {
   db.prepare("UPDATE OR REPLACE usage_events SET kind = 'item', at = datetime('now') WHERE user_id = ? AND kind = 'item_refunded' AND key = ?").run(uid(), id);
 }
 
+/**
+ * Takes one Fakeometer check before the AI runs, so several sent at once can't slip past the limit, and gives it
+ * back if the check fails.
+ */
+export async function withCheck<T>(plan: Plan, fn: () => Promise<T>): Promise<T | Response> {
+  const refused = noneLeft("check", plan);
+  if (refused) return refused;
+  const key = nanoid(10), userId = uid();
+  recordUse("check", key, userId);
+  try {
+    return await fn();
+  } catch (e) {
+    db.prepare("DELETE FROM usage_events WHERE user_id = ? AND kind = 'check' AND key = ?").run(userId, key);
+    throw e;
+  }
+}
+
 /** The allowances to show for a plan, such as "2 of 10 items this week". */
 export interface UsageRow { label: string; used: number; limit: number; per: Plan["period"] }
 export function usageRows(plan: Plan, userId = uid()): UsageRow[] {

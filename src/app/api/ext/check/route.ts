@@ -2,7 +2,7 @@ import { z } from "zod/v4";
 import { withExt, parseBody, platformSchema } from "../_shared";
 import { runCheck, saveCheck } from "@/lib/check";
 import { readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
-import { noneLeft, recordUse } from "@/lib/allowance";
+import { noneLeft, withCheck } from "@/lib/allowance";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -29,8 +29,8 @@ export const POST = withExt(async (req, _ctx, _user, plan) => {
   const images = await readablePhotos(body.images.map((b) => Buffer.from(b, "base64")));
   if (!images.length) return Response.json({ error: UNREADABLE }, { status: 400 });
   const input = { price: body.price, postage: body.postage, source: body.platform, listing: { title: body.title, description: body.description, details: body.details } };
-  const result = await runCheck(images, input);
-  recordUse("check");
+  const result = await withCheck(plan, () => runCheck(images, input));
+  if (result instanceof Response) return result;
   const id = await saveCheck(images, { ...input, url: body.url }, result);
   return Response.json({ ...result, id });
 });

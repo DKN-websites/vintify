@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { pageUser } from "@/lib/auth";
-import { demoBilling, stripeConfigured } from "@/lib/billing";
+import { demoBilling, inCoolingOff, stripeConfigured } from "@/lib/billing";
 import { usageRows } from "@/lib/allowance";
 import { proOpen } from "@/lib/pro-sales";
 import { Logo } from "@/components/Logo";
@@ -25,6 +25,8 @@ export default async function Billing() {
           current={plan.id}
           status={user.plan_status}
           periodEnd={user.period_end}
+          cancelAt={user.cancel_at}
+          canRefund={inCoolingOff(user)}
           usage={usageRows(plan, user.id)}
           hasCustomer={!!user.stripe_customer_id}
           proOpen={proOpen()}

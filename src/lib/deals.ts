@@ -145,7 +145,15 @@ export const dealAlert = (kind: "new" | "drop", d: { external_id: string; price:
   key: kind === "drop" ? `deal:${d.external_id}:${d.price}` : `deal:${d.external_id}`,
 });
 
-export async function scanWatch(w: Watch): Promise<{ found: number; notes: string[] }> {
+/** Background scans look for misspelt brands every 3 hours rather than every time: they're most of the eBay calls, which all customers share. */
+const typoScans = new Map<string, number>();
+function typosDue(w: Watch, background: boolean) {
+  if (background && Date.now() - (typoScans.get(w.id) ?? 0) < 3 * 3600_000 - 60_000) return false;
+  typoScans.set(w.id, Date.now());
+  return true;
+}
+
+export async function scanWatch(w: Watch, background = false): Promise<{ found: number; notes: string[] }> {
   const notes: string[] = [];
   const found: NewDeal[] = [];
 
@@ -162,7 +170,7 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
       notes.push(`Not enough comparables to value "${w.query}". Try a broader search.`);
     } else {
       const brandWords = w.query.toLowerCase().split(" ").slice(0, 1);
-      const queries: [string, boolean][] = [[w.query, false], ...(w.include_misspellings ? misspellings(w.query).map((q) => [q, true] as [string, boolean]) : [])];
+      const queries: [string, boolean][] = [[w.query, false], ...(w.include_misspellings && typosDue(w, background) ? misspellings(w.query).map((q) => [q, true] as [string, boolean]) : [])];
       const maxPrice = w.max_price ?? Math.floor(est.value * 0.7);
       for (const [q, typo] of queries) {
         const results = await ebaySearch(q, { sort: "newlyListed", maxPrice, limit: 50 });
@@ -223,11 +231,11 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
   return { found: added, notes };
 }
 
-export async function scanAll() {
+export async function scanAll(background = false) {
   let total = 0;
   for (const w of listWatches()) {
     try {
-      total += (await scanWatch(w)).found;
+      total += (await scanWatch(w, background)).found;
     } catch (e) {
       notify("system", `Deal scan failed for “${w.name}”`, (e as Error).message, "/deals", `scanfail:${w.id}:${new Date().toISOString().slice(0, 13)}`);
     }

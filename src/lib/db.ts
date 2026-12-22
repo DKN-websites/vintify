@@ -303,6 +303,27 @@ function migrate(db: Database.Database) {
     `);
     db.pragma("user_version = 5");
   }).immediate();
+  // v6: password resets, signing out other devices, and what subscribers have been told by email.
+  db.transaction(() => {
+    const v = db.pragma("user_version", { simple: true }) as number;
+    if (v >= 6) return;
+    db.exec(`
+      ALTER TABLE users ADD COLUMN password_changed_at INTEGER NOT NULL DEFAULT 0;  -- unix seconds; older sign-ins stop working
+      ALTER TABLE users ADD COLUMN cancel_at TEXT;                                  -- when a cancelled subscription ends
+      ALTER TABLE users ADD COLUMN subscribed_at TEXT;                              -- when the current subscription started
+      CREATE TABLE IF NOT EXISTS password_resets (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL                    -- unix seconds
+      );
+      CREATE TABLE IF NOT EXISTS sent_emails (
+        key TEXT PRIMARY KEY,                          -- so each notice goes out once
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+    db.pragma("user_version = 6");
+  }).immediate();
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());

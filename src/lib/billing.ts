@@ -1,11 +1,16 @@
 import Stripe from "stripe";
-import { PLANS, isPaidPlanId, type PaidPlanId } from "./plans";
-import { findUserByCustomer, getUser, isPaying, setSubscription, type User } from "./users";
+import { runAs } from "./context";
+import { notify } from "./notify";
+import { PLANS, gbp, isPaidPlanId, type PaidPlanId } from "./plans";
+import { sendEnding, sendPaymentFailed, sendWelcome } from "./billing-emails";
+import { findUserByCustomer, getUser, isComp, isPaying, listUsers, setSubscription, type User } from "./users";
 
 /**
  * Stripe subscriptions. Checkout takes the payment, the Customer Portal lets people change card,
  * switch plan or cancel, and the webhook keeps each user's plan in step with Stripe.
  */
+/** Real money, not Stripe's test area. */
+export const stripeLive = () => /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? "");
 export const stripeConfigured = () => Boolean(process.env.STRIPE_SECRET_KEY);
 /** Without Stripe keys outside production, plans can be switched on for free to try the app. */
 export const demoBilling = () => !stripeConfigured() && process.env.NODE_ENV !== "production";
@@ -61,7 +66,7 @@ function planFromPrice(price: Stripe.Price | string | null | undefined): PaidPla
 async function customerFor(user: User): Promise<string> {
   if (user.stripe_customer_id) return user.stripe_customer_id;
   const c = await stripe().customers.create({ email: user.email, metadata: { vintify_user: user.id } });
-  setSubscription(user.id, { plan: user.plan, status: user.plan_status, periodEnd: user.period_end, customerId: c.id });
+  setSubscription(user.id, { plan: user.plan, status: user.plan_status, periodEnd: user.period_end, cancelAt: user.cancel_at, subscribedAt: user.subscribed_at, customerId: c.id });
   return c.id;
 }
 
@@ -71,7 +76,7 @@ async function customerFor(user: User): Promise<string> {
  */
 export async function startCheckout(user: User, plan: PaidPlanId, origin: string): Promise<{ url: string }> {
   if (demoBilling()) {
-    setSubscription(user.id, { plan, status: "active", periodEnd: new Date(Date.now() + 30 * 86400_000).toISOString() });
+    setSubscription(user.id, { plan, status: "active", periodEnd: new Date(Date.now() + 30 * 86400_000).toISOString(), subscribedAt: new Date().toISOString() });
     return { url: "/billing?status=success&demo=1" };
   }
   const s = stripe();
@@ -90,12 +95,22 @@ export async function startCheckout(user: User, plan: PaidPlanId, origin: string
     return { url: "/billing?status=switched" };
   }
 
+  const customer = await customerFor(user);
+  // Someone who has just paid might press the button again before Stripe has told us. Never let them pay twice.
+  const already = (await s.subscriptions.list({ customer, status: "all", limit: 20 })).data.find((x) => LIVE.has(x.status));
+  if (already) {
+    syncSubscription(already, user.id);
+    if (already.status === "unpaid" || already.status === "paused") return { url: await portalUrl({ ...user, stripe_customer_id: customer }, origin) }; // sort the old one out first
+    return { url: "/billing?status=success" };
+  }
+
   const session = await s.checkout.sessions.create({
     mode: "subscription",
-    customer: await customerFor(user),
+    customer,
     client_reference_id: user.id,
     line_items: [{ price, quantity: 1 }],
-    subscription_data: { metadata: { vintify_user: user.id, plan } },
+    // They ticked the box on the billing page asking us to start inside the 14-day cancellation period.
+    subscription_data: { metadata: { vintify_user: user.id, plan, start_now_agreed_at: new Date().toISOString() } },
     allow_promotion_codes: true,
     success_url: `${origin}/billing?status=success`,
     cancel_url: `${origin}/billing?status=cancelled`,
@@ -103,9 +118,61 @@ export async function startCheckout(user: User, plan: PaidPlanId, origin: string
   return { url: session.url! };
 }
 
-/** Ends a subscription straight away (used when someone deletes their account). */
-export async function cancelNow(subscriptionId: string) {
-  if (stripeConfigured()) await stripe().subscriptions.cancel(subscriptionId);
+const LIVE = new Set<string>(["active", "trialing", "past_due", "unpaid", "paused"]);
+
+/**
+ * Ends everything a customer is paying for straight away (used when someone deletes their account).
+ * Throws if Stripe can't be reached, so an account is never deleted while its card is still being charged.
+ */
+export async function cancelEverything(user: User) {
+  if (!user.stripe_customer_id) return;
+  const s = stripe();
+  for (const sub of (await s.subscriptions.list({ customer: user.stripe_customer_id, status: "all", limit: 100 })).data) {
+    if (!LIVE.has(sub.status) && sub.status !== "incomplete") continue;
+    await s.subscriptions.cancel(sub.id);
+    if (sub.status !== "incomplete") await sendEnding(user, new Date().toISOString(), sub.id);
+  }
+}
+
+export const COOLING_OFF_DAYS = 14;
+/** Whether someone can still change their mind and get money back. The day they subscribed doesn't count. */
+export const inCoolingOff = (u: User) => !!u.subscribed_at && Date.now() < Date.parse(u.subscribed_at.slice(0, 10)) + (COOLING_OFF_DAYS + 1) * 86400_000;
+
+/**
+ * Cancels a plan. Normally it runs to the end of the month already paid for. Inside the first 14 days people can
+ * instead stop now and get back what they paid, less a share for the days they had.
+ */
+export async function cancelPlan(user: User, stopNow: boolean): Promise<{ endsAt: string; refundPence: number }> {
+  if (!isPaying(user)) throw new CancelError("You don't have a paid plan to cancel.");
+  if (stopNow && !inCoolingOff(user)) throw new CancelError("The 14 days for a refund have passed. You can still cancel at the end of the month.");
+  if (demoBilling()) {
+    const endsAt = stopNow ? new Date().toISOString() : user.period_end!;
+    setSubscription(user.id, stopNow ? { plan: null, status: "canceled", periodEnd: null } : { plan: user.plan, status: user.plan_status, periodEnd: endsAt, cancelAt: endsAt, subscribedAt: user.subscribed_at });
+    return { endsAt, refundPence: 0 };
+  }
+  if (!user.stripe_subscription_id) throw new CancelError("We couldn't find your subscription. Please contact us.");
+  const s = stripe();
+  if (!stopNow) {
+    const sub = await s.subscriptions.update(user.stripe_subscription_id, { cancel_at_period_end: true });
+    syncSubscription(sub, user.id);
+    return { endsAt: endOf(sub) ?? new Date().toISOString(), refundPence: 0 };
+  }
+  const now = Date.now();
+  const paid = (await s.invoices.list({ subscription: user.stripe_subscription_id, status: "paid", limit: 10 })).data.reduce((sum, i) => sum + i.amount_paid, 0);
+  const start = Date.parse(user.subscribed_at!), end = Date.parse(user.period_end ?? "") || start + 30 * 86400_000;
+  const refundPence = Math.round(paid * Math.min(1, Math.max(0, (end - now) / (end - start))));
+  const sub = await s.subscriptions.cancel(user.stripe_subscription_id);
+  await sendEnding(user, new Date().toISOString(), sub.id, refundPence);
+  syncSubscription(sub, user.id);
+  if (refundPence) tellOwner(user, refundPence);
+  return { endsAt: new Date().toISOString(), refundPence };
+}
+export class CancelError extends Error {}
+
+/** Refunds are sent by the owner in Stripe, so a mistake here can never pay out money by itself. */
+function tellOwner(user: User, refundPence: number) {
+  const owner = listUsers().find((u) => u.is_admin);
+  if (owner) runAs(owner, () => notify("sale", `Refund ${gbp(refundPence)} to ${user.email}`, `They cancelled Pro within 14 days. Refund it in Stripe (Customers, then their last payment) within 14 days.`, "/notifications", `refund:${user.stripe_subscription_id}`));
 }
 
 /** Stripe's hosted page for changing card, viewing invoices or cancelling. */
@@ -115,11 +182,19 @@ export async function portalUrl(user: User, origin: string) {
   return p.url;
 }
 
-/** Copies a Stripe subscription's state onto the matching user. */
+/** When a cancelled subscription stops, or null if it carries on. Stripe records this in two ways. */
+function endOf(sub: Stripe.Subscription): string | null {
+  const at = sub.cancel_at ?? (sub.cancel_at_period_end ? sub.items.data[0]?.current_period_end : null);
+  return at ? new Date(at * 1000).toISOString() : null;
+}
+
+/** Copies a Stripe subscription's state onto the matching user, and sends the emails that go with a change. */
 function syncSubscription(sub: Stripe.Subscription, userIdHint?: string | null) {
   const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
   const user = (userIdHint && getUser(userIdHint)) || (sub.metadata?.vintify_user && getUser(sub.metadata.vintify_user)) || findUserByCustomer(customerId);
   if (!user) return null;
+  // News about an old or unfinished subscription mustn't switch off the one they're using, or free access.
+  if (!LIVE.has(sub.status) && (isComp(user) || (isPaying(user) && user.stripe_subscription_id !== sub.id))) return user.id;
   const item = sub.items.data[0];
   const plan = planFromPrice(item?.price) ?? (isPaidPlanId(sub.metadata?.plan) ? sub.metadata.plan : null);
   const ended = sub.status === "canceled" || sub.status === "incomplete_expired";
@@ -127,9 +202,17 @@ function syncSubscription(sub: Stripe.Subscription, userIdHint?: string | null) 
     plan: ended ? null : plan,
     status: sub.status,
     periodEnd: item?.current_period_end ? new Date(item.current_period_end * 1000).toISOString() : null,
+    cancelAt: ended ? null : endOf(sub),
+    subscribedAt: ended ? null : new Date(sub.start_date * 1000).toISOString(),
     customerId,
     subscriptionId: ended ? null : sub.id,
   });
+  // In the background, so slow email never holds up Stripe. Each is only ever sent once.
+  const now = getUser(user.id)!;
+  if (sub.status === "active" && Date.now() - sub.start_date * 1000 < 3 * 86400_000) void sendWelcome(now);
+  if (sub.status === "past_due") void sendPaymentFailed(now);
+  if (!ended && now.cancel_at) void sendEnding(now, now.cancel_at, sub.id);
+  if (ended && sub.status === "canceled" && !user.cancel_at && isPaying(user)) void sendEnding(user, new Date().toISOString(), sub.id);
   return user.id;
 }
 
@@ -152,7 +235,8 @@ export async function handleWebhook(raw: string, signature: string | null) {
     case "customer.subscription.deleted":
     case "customer.subscription.paused":
     case "customer.subscription.resumed":
-      syncSubscription(event.data.object);
+      // Events can arrive late or out of order, so use what Stripe says now.
+      syncSubscription(await stripe().subscriptions.retrieve(event.data.object.id));
       break;
   }
   return event.type;

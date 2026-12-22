@@ -1,6 +1,7 @@
 import { db, getSetting, setSetting } from "./db";
 import { uid } from "./context";
 import { forEachUser } from "./users";
+import { sendRenewalReminder } from "./billing-emails";
 import { scanAll } from "./deals";
 import { notify } from "./notify";
 import { syncEbaySales } from "./ebay-sync";
@@ -34,7 +35,7 @@ export async function runJobs(scanMinutes: number | null) {
   let deals = 0;
   const last = Number(getSetting("last_deal_scan") ?? 0);
   if (scanMinutes != null && Date.now() - last >= scanMinutes * 60_000 - 60_000) {
-    deals = await scanAll();
+    deals = await scanAll(true);
     setSetting("last_deal_scan", String(Date.now()));
   }
   const stale = checkStaleListings() + stalePageListings(STALE_DAYS);
@@ -45,8 +46,9 @@ export async function runJobs(scanMinutes: number | null) {
 /** Background run for every user. */
 export async function runAllJobs() {
   let users = 0;
-  await forEachUser(async (_u, plan) => {
+  await forEachUser(async (u, plan) => {
     users++;
+    await sendRenewalReminder(u);
     await runJobs(plan.scanMinutes);
   });
   return { users };

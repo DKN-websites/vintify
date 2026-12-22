@@ -1,10 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
+import sharp from "sharp";
 import { db, UPLOAD_DIR } from "./db";
 import { uid } from "./context";
-import { recordUse } from "./allowance";
-import { AI_CALLS_PER_ITEM } from "./plans";
+import { noneLeft, recordUse } from "./allowance";
+import { AI_CALLS_PER_ITEM, type Plan } from "./plans";
 import { enhancePhoto } from "./enhance";
 import { MAX_PHOTO_MB, toReadable, UNREADABLE } from "./photo";
 import { notify } from "./notify";
@@ -54,10 +55,8 @@ export function listItems(): Item[] {
   return (db.prepare("SELECT * FROM items WHERE user_id = ? ORDER BY created_at DESC").all(uid()) as Row[]).map(hydrate);
 }
 
-const EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif"]);
-
 /** Makes an item from the photos that can be read. Nothing is saved, and no allowance is used, if none can. */
-export async function createItem(files: File[]): Promise<{ item: Item; skipped: number }> {
+export async function createItem(files: File[], plan: Plan): Promise<{ item: Item; skipped: number }> {
   const id = nanoid(10);
   const photos: { pid: string; orig: string; enh: string }[] = [];
   const written: string[] = [];
@@ -69,10 +68,10 @@ export async function createItem(files: File[]): Promise<{ item: Item; skipped: 
     const enh = `${id}_${pid}_enh.jpg`;
     try {
       const readable = await toReadable(input);
-      const ext = path.extname(f.name).toLowerCase();
-      const orig = `${id}_${pid}_orig${readable === input && EXT.has(ext) ? ext : ".jpg"}`;
+      const orig = `${id}_${pid}_orig.jpg`;
       written.push(orig, enh);
-      fs.writeFileSync(path.join(UPLOAD_DIR, orig), readable);
+      // Saved again as a JPG so hidden details, such as where a phone took the photo, aren't kept.
+      await sharp(readable).rotate().flatten({ background: "#ffffff" }).jpeg({ quality: 92 }).toFile(path.join(UPLOAD_DIR, orig));
       await enhancePhoto(path.join(UPLOAD_DIR, orig), path.join(UPLOAD_DIR, enh)); // fails on a damaged photo
       photos.push({ pid, orig, enh });
     } catch (e) {
@@ -82,6 +81,11 @@ export async function createItem(files: File[]): Promise<{ item: Item; skipped: 
     }
   }
   if (!photos.length) throw new Error(files.length > 1 ? "We couldn't read any of those photos. They may be damaged. Try taking them again, or save them as JPG first." : UNREADABLE);
+  // Checked again now the photos are in, so several uploads at once can't go past the limit.
+  if (noneLeft("item", plan)) {
+    for (const w of written) fs.rmSync(path.join(UPLOAD_DIR, w), { force: true });
+    throw new Error("You've used all the items in your plan for now.");
+  }
   db.transaction(() => {
     db.prepare("INSERT INTO items (id, user_id) VALUES (?, ?)").run(id, uid());
     photos.forEach((p, pos) => db.prepare("INSERT INTO photos (id, item_id, position, original_file, enhanced_file) VALUES (?, ?, ?, ?, ?)").run(p.pid, id, pos, p.orig, p.enh));

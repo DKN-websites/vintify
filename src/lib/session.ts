@@ -38,4 +38,7 @@ export async function verifySession(value: string | undefined | null): Promise<s
   return diff === 0 ? userId : null;
 }
 
+/** When a (valid) cookie was issued, in unix seconds. Changing the password ends every sign-in from before it. */
+export const issuedAt = (value: string) => Number(value.split(".")[1]) - MAX_AGE;
+
 export const cookieOptions = (maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", maxAge, path: "/" });
