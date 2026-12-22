@@ -8,8 +8,8 @@ import { demoAllowed, requireLive } from "./mode";
 import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
-/** Opus reads the photos; Sonnet writes the listings (about half the cost, near-identical copy). */
-const MODEL = process.env.VINTIFY_MODEL || "claude-opus-5-6";
+/** Sonnet does everything: reading photos, the Fakeometer and writing listings. It costs half as much per token as Opus. */
+const MODEL = process.env.VINTIFY_MODEL || "claude-sonnet-5-6";
 const WRITER_MODEL = process.env.VINTIFY_WRITER_MODEL || "claude-sonnet-5-6";
 /** Longest photo edge sent to Claude. 1092 px keeps labels legible at roughly half the image tokens of 1568 px. */
 const PHOTO_PX = Number(process.env.VINTIFY_PHOTO_PX) || 1092;
