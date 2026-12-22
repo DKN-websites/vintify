@@ -1,11 +1,11 @@
 // Vintify content script for Vinted and Depop.
 //
 // Rules it follows (so your accounts stay safe):
-//  - Does nothing until you click the Vintify button, except auto-search, instant search and the Selling watcher if you switch them on.
+//  - Does nothing until you click the Vintify button, except auto-search and the Selling watcher if you switch them on, and "Search Vinted" below.
 //  - Auto-search (off by default): the extension opens one of your saved searches in a background
 //    tab, this script scrolls it slowly, reads the listings on screen and the tab closes.
-//  - Instant search (off by default): when you search on Vintify, the extension opens that search
-//    in a background tab, this script reads the first page of results and the tab closes.
+//  - "Search Vinted" on Vintify: your click opens the search, this script reads the first page of
+//    results once and takes you back to Vintify.
 //  - Never makes extra requests to Vinted or Depop beyond the page itself.
 //  - Never presses "Upload" / "Post" for you: you check the form and post it yourself.
 
@@ -634,7 +634,7 @@
     window.scrollTo({ top: 0 });
     return { ok: true, platform: PLATFORM, listings };
   }
-  // Instant search: no scrolling, just the first page of results as soon as it has settled.
+  // "Search Vinted": no scrolling, just the first page of results as soon as it has settled.
   async function quickRead() {
     const read = () => itemAnchors().map(([href, a]) => readCard(href, a).listing).filter((l) => l.price > 0 && l.title);
     let last = -1;
@@ -651,9 +651,24 @@
     || /captcha|verify (that )?you are (a )?human|are you a (robot|human)|access denied|unusual (traffic|activity)|just a moment/i.test(`${document.title} ${(document.body?.innerText || "").slice(0, 2000)}`);
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-    const job = { autoread: autoRead, quickread: quickRead, mypageread: readWholePage, statsread: readListingStats }[msg?.type];
+    const job = { autoread: autoRead, mypageread: readWholePage, statsread: readListingStats }[msg?.type];
     if (!job) return false;
     job().then(reply, (e) => reply({ ok: false, error: String(e) }));
     return true;
   });
+
+  // Did you just press "Search Vinted" on Vintify? Then read this page once and go back.
+  if (PLATFORM === "vinted" && location.pathname.startsWith("/catalog")) (async () => {
+    const { id } = await send({ type: "visitCheck" });
+    if (!id) return;
+    panel.classList.add("open");
+    set(`<div class="muted">Reading these results. You'll go back to Vintify in a moment…</div>`);
+    const result = await quickRead().catch(() => ({ ok: false }));
+    const r = await send({ type: "visitDone", id, result });
+    if (r.ok) return;
+    set(`<div class="muted">${result.blocked ? "Vinted wants to check you're a person, so Vintify stopped. Nothing more will be read."
+      : r.gone ? "Your Vintify page was closed or refreshed, so the results couldn't go back. Search again from Vintify."
+      : "Vintify couldn't read this page. You can still browse it here."}</div>${back()}`);
+    wireBack();
+  })();
 })();

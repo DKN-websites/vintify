@@ -30,10 +30,6 @@ $("save").addEventListener("click", async () => {
   $("save").disabled = false;
 });
 
-// ---------- instant search ----------
-chrome.storage.local.get("instant").then(({ instant }) => { $("instantOn").checked = !!instant; });
-$("instantOn").addEventListener("change", () => chrome.storage.local.set({ instant: $("instantOn").checked }));
-
 // ---------- auto-search ----------
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 const until = (t) => { const m = Math.max(1, Math.round((t - Date.now()) / 60000)); return `in about ${m} min`; };
