@@ -13,8 +13,8 @@ import { isMatch } from "./relevance";
  *    failure here is normal: that site is reported as unavailable and the others still show.
  *    They block server searches (403), so this is OFF unless SEARCH_VINTED_DEPOP=on. When off, the
  *    Search page shows "Search on Vinted / Depop" buttons instead, plus anything the user's own
- *    browser extension has already found for that search. On a computer the extension can also run
- *    the search on Vinted there and then ("instant search", see extension-bridge.ts).
+ *    browser extension has already found for that search. On a computer the user can also open
+ *    the search on Vinted and have the extension bring the results back (see extension-bridge.ts).
  *
  * Only the searched-for query is fetched (one results page per site): nothing is crawled.
  */
@@ -272,7 +272,7 @@ function resaleFor(q: string): Promise<Resale> {
   return v;
 }
 
-/** Scores Vinted listings the user's own extension just read for this search ("instant search"). */
+/** Scores Vinted listings the user's own extension just read for this search. */
 export async function scoreVintedListings(query: string, listings: { id: string; title: string; price: number; url: string; image?: string | null; brand?: string | null; size?: string | null }[], maxPrice?: number | null): Promise<MarketResult[]> {
   const q = query.trim().slice(0, 100);
   const resale = await resaleFor(q);

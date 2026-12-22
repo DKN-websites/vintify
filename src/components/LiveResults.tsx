@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshCw, ScanSearch, Shirt, Zap } from "lucide-react";
+import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshCw, ScanSearch, Shirt } from "lucide-react";
 import { REASON } from "./DealCard";
 import { EXTENSION_ZIP } from "@/lib/extension-version";
-import { searchVintedNow, useInstantSearch } from "@/lib/extension-bridge";
+import { useVintedVisit, vintedUrl, vintedVisit } from "@/lib/extension-bridge";
 import type { MarketResult, MarketSearch, MarketSite } from "@/lib/market-search";
 
 const SITE: Record<MarketSite, { name: string; cls: string }> = {
@@ -26,8 +26,8 @@ const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4";
 const SEARCHED: MarketSite[] = ["ebay", "vinted"];
 
 /**
- * Live results on one screen. The server searches eBay; Vinted is searched by the user's own
- * extension, if they have it and switched instant search on.
+ * Live results on one screen. The server searches eBay. For Vinted, the user presses a button that
+ * opens the search there, and their extension reads that one page and brings them back.
  */
 export function LiveResults({ q, counted = false }: { q: string; counted?: boolean }) {
   const router = useRouter();
@@ -35,10 +35,12 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [max, setMax] = useState("");
+  const [applied, setApplied] = useState(0); // max price in use, set by Apply
   const [shown, setShown] = useState<Record<MarketSite, boolean>>({ ebay: true, vinted: true, depop: true });
   const [sort, setSort] = useState<Sort>("score");
   const [n, setN] = useState(0);
-  const instant = useInstantSearch();
+  const visit = useVintedVisit();
+  const press = useRef(0);
   const [vinted, setVinted] = useState<{ busy: boolean; results: MarketResult[] | null; error: string }>({ busy: false, results: null, error: "" });
 
   useEffect(() => {
@@ -56,33 +58,31 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, n]);
 
-  useEffect(() => {
-    if (instant.status !== "on") return;
-    let live = true;
+  // Runs on the click that opens Vinted (a normal link), so the user opens the page, not the extension.
+  async function searchVinted() {
+    const mine = ++press.current; // pressing again replaces the last one
     const price = Number(max) > 0 ? Number(max) : null;
-    setVinted({ busy: true, results: null, error: "" });
-    (async () => {
-      const found = await searchVintedNow(q, price);
+    setVinted((v) => ({ ...v, busy: true, error: "" }));
+    let next: { results?: MarketResult[]; error: string };
+    try {
+      const found = await vintedVisit(q);
       if (!found.ok) throw new Error(found.error);
       const r = await fetch("/api/market-search/vinted", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, max: price, listings: found.listings ?? [] }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
-      return j.results as MarketResult[];
-    })().then(
-      (results) => live && setVinted({ busy: false, results, error: "" }),
-      (e) => live && setVinted({ busy: false, results: null, error: e?.message || "Couldn't search Vinted right now." }),
-    );
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, n, instant.status]);
+      next = { results: j.results, error: "" };
+      if (counted) router.refresh();
+    } catch (e) { next = { error: (e as Error)?.message || "Couldn't bring the Vinted results back." }; }
+    if (mine === press.current) setVinted((v) => ({ busy: false, results: next.results ?? v.results, error: next.error }));
+  }
 
   // Fresh Vinted results replace the same listings found earlier.
   const all = useMemo(() => {
-    const fresh = vinted.results ?? [];
+    const fresh = (vinted.results ?? []).filter((r) => !applied || r.price <= applied);
     const ids = new Set(fresh.map((r) => r.id));
     return [...fresh, ...(data?.results ?? []).filter((r) => !ids.has(r.id))]
       .sort((a, b) => (b.worth ?? -1) - (a.worth ?? -1) || b.score - a.score);
-  }, [data, vinted.results]);
+  }, [data, vinted.results, applied]);
 
   const results = useMemo(() => {
     const list = all.filter((r) => shown[r.site]);
@@ -102,7 +102,7 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
             {data?.resale.value ? <> (about <b>£{data.resale.value.toFixed(0)}</b>)</> : null}.
           </p>
         </div>
-        <button onClick={() => setN((x) => x + 1)} disabled={loading || vinted.busy} className="btn-ghost btn-sm"><RefreshCw className={`h-3.5 w-3.5 ${loading || vinted.busy ? "animate-spin" : ""}`} /> Refresh</button>
+        <button onClick={() => setN((x) => x + 1)} disabled={loading} className="btn-ghost btn-sm"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -118,7 +118,7 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="input h-8 w-auto py-0 text-xs" aria-label="Sort">
           <option value="score">Best deals</option><option value="price">Cheapest</option><option value="new">Newest</option>
         </select>
-        <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); setN((x) => x + 1); }}>
+        <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); setApplied(Number(max) || 0); setN((x) => x + 1); }}>
           <input value={max} onChange={(e) => setMax(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder="Max £" className="input h-8 w-20 py-0 text-xs" aria-label="Max price" />
           <button className="btn-ghost btn-sm h-8">Apply</button>
         </form>
@@ -131,36 +131,31 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
           <a href={s.searchUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Open eBay</a>
         </div>
       ))}
-      {instant.status === "on" && (vinted.busy ? (
-        <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Searching Vinted in your browser. A tab opens for a few seconds, then closes itself.
+      {visit === "ready" && !error && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
+          <div className="min-w-0 flex-1 basis-64" aria-live="polite">
+            {vinted.busy ? <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Waiting for the Vinted page…</p>
+              : vinted.error ? <p className="flex items-center gap-2 text-amber-800"><AlertTriangle className="h-4 w-4 shrink-0" /> {vinted.error}</p>
+              : vinted.results ? <p>{vinted.results.length ? "Vinted results added below." : "Vinted had no listings to read for this search."}</p>
+              : <p><b>Add Vinted results.</b> This opens Vinted, reads that one page and brings you back here.</p>}
+            <p className="mt-1">Vinted sees this as your visit, and it may count reading the page as automated, so it isn&apos;t risk-free.</p>
+          </div>
+          <a href={vintedUrl(q, Number(max) > 0 ? Number(max) : null)} target="_blank" rel="noreferrer" onClick={searchVinted} className="btn-primary btn-sm"><ExternalLink className="h-3.5 w-3.5" /> {vinted.results || vinted.error ? "Search Vinted again" : "Search Vinted"}</a>
         </div>
-      ) : vinted.error ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{vinted.error}</span>
-        </div>
-      ) : vinted.results?.length === 0 ? (
-        <p className="text-xs text-zinc-500">Vinted opened, but there were no listings to read for this search.</p>
-      ) : null)}
-      {instant.status === "missing" && (
+      )}
+      {visit === "missing" && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0" /> Vinted results are missing because this browser doesn&apos;t have the new Vintify extension</p>
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0" /> To see Vinted results here, you need the new Vintify extension</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs">
             <li><a href={EXTENSION_ZIP} download className="font-semibold underline">Download the new extension</a> and unzip it (right-click, <b>Extract All</b>).</li>
             <li>In Chrome, go to <b>chrome://extensions</b> and turn on <b>Developer mode</b>. If an old Vintify is there, press <b>Remove</b>.</li>
             <li>Click <b>Load unpacked</b> and pick the folder you just unzipped.</li>
-            <li>Come back here and refresh this page. A <b>Turn on Vinted search</b> button will appear.</li>
+            <li>Come back here and refresh this page. A <b>Search Vinted</b> button will appear.</li>
           </ol>
         </div>
       )}
-      {instant.status === "off" && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
-          <p className="min-w-0 flex-1 basis-64"><b>See Vinted results here too.</b> Your extension opens each search on Vinted in a background tab, reads the results and closes it. Vinted doesn&apos;t allow automated searching, and if you&apos;re signed in to Vinted in this browser that&apos;s the account it sees, so it&apos;s your choice. Switch it off any time in the extension.</p>
-          <button onClick={instant.enable} className="btn-primary btn-sm"><Zap className="h-3.5 w-3.5" /> Turn on Vinted search</button>
-        </div>
-      )}
       {(() => {
-        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay" && !(s.site === "vinted" && (vinted.busy || vinted.results))) ?? [];
+        const closed = data?.sources.filter((s) => !s.ok && s.site !== "ebay" && !(s.site === "vinted" && visit !== "missing")) ?? [];
         if (!closed.length) return null;
         return (
           <div className="rounded-2xl border border-zinc-200 bg-surface p-3 text-xs text-zinc-600">
@@ -193,7 +188,7 @@ export function LiveResults({ q, counted = false }: { q: string; counted?: boole
             </details>
           )}
         </>
-      ) : data && !vinted.busy ? (
+      ) : data ? (
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Shirt className="h-4 w-4" /> No live listings found for “{q}”. Try fewer words.</div>
       ) : null}
     </section>

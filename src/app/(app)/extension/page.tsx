@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui";
 export const metadata = { title: "Chrome extension" };
 
 const FEATURES = [
-  { icon: Zap, title: "Instant Vinted search", body: "Search on Vintify and the extension looks on Vinted too, so the results appear on your Vintify page. Off until you switch it on." },
+  { icon: Zap, title: "Bring Vinted results back", body: "Press Search Vinted on the Search page. Vinted opens, the extension reads that page and takes you back to Vintify with the results." },
   { icon: PencilLine, title: "Fill sell forms", body: "On the Vinted or Depop sell page, pick an item and it fills the photos, title, description and price. You press Post." },
   { icon: ScanSearch, title: "Fakeometer on any listing", body: "Open a Vinted or Depop listing and click Check this listing to see the fake risk and whether it's worth buying." },
   { icon: Radar, title: "Score deals", body: "On search results, every listing on screen gets a profit score. Save the good ones to your Deals." },
@@ -18,7 +18,7 @@ const FEATURES = [
 export default function ExtensionPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus instant search, auto-search and watching your own pages if you switch them on." />
+      <PageHeader title="Chrome extension" subtitle="Use Vintify right inside Vinted and Depop. It acts when you click, on pages you've opened, plus auto-search and watching your own pages if you switch them on." />
 
       <section className="card p-5 sm:p-6">
         <h2 className="font-semibold text-ink">What it does</h2>
@@ -54,7 +54,7 @@ export default function ExtensionPage() {
 
       <ExtensionCard appUrl={process.env.APP_URL ?? ""} />
 
-      <p className="flex items-center gap-2 text-xs text-zinc-500"><Bot className="h-4 w-4 shrink-0" /> The extension never presses Post for you. Instant search, auto-search and Watch my pages are off until you switch them on: they open one page at a time in a background tab of your browser, read it and close it. Vinted and Depop don&apos;t allow automated browsing, so use it at your own risk.</p>
+      <p className="flex items-center gap-2 text-xs text-zinc-500"><Bot className="h-4 w-4 shrink-0" /> The extension never presses Post for you. Auto-search and Watch my pages are off until you switch them on: they open one page at a time in a background tab of your browser, read it and close it. Vinted and Depop don&apos;t allow automated browsing, so use it at your own risk.</p>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Vintify extension service worker: the only part that talks to your Vintify server.
 // It answers the page you're on, and, only if you switch auto-search on, checks your saved deal
 // searches every ~30 minutes by opening them one at a time in a background tab of your own browser.
-// Instant search (also off until you switch it on) does the same once, when you search on Vintify.
+// When you press "Search Vinted" on Vintify, you open Vinted yourself; this only reads that page.
 importScripts("mypage.js"); // the Selling watcher
 
 async function config() {
@@ -202,12 +202,14 @@ async function autoRunNow() {
 }
 
 // ======================================================================
-// Instant search: you type a search on Vintify's Search page, this opens it on Vinted in a
-// background tab, reads the first page of results, closes the tab and hands them back.
-// One at a time, limited per few minutes. If Vinted asks for a check, it stops and waits.
+// Search Vinted: you press the button on Vintify's Search page, which is an ordinary link, so your
+// click opens Vinted. The page you opened is read once, the results go back to the Vintify tab you
+// came from, and you're taken back there. This never opens a Vinted page itself. If Vinted shows a
+// check, it stops and leaves you on Vinted.
 // ======================================================================
-const INSTANT = { cacheMs: 5 * 60000, windowMs: 5 * 60000, perWindow: 10, pauseMs: 15 * 60000 };
+const VISIT_MS = 60000; // how long after the press the page may still be read
 const VINTIFY = ["https://vintify.uk", "https://www.vintify.uk"];
+const NOT_YOURS = { ok: false, error: "Open the Vintify extension icon and add this site's address first." };
 
 // Only your own Vintify site may ask.
 async function fromVintify(sender) {
@@ -216,85 +218,59 @@ async function fromVintify(sender) {
   const { base } = await config();
   try { return !!base && new URL(base).origin === origin; } catch { return false; }
 }
-const instantOn = async () => !!(await chrome.storage.local.get("instant")).instant;
-async function instantStatus(_msg, sender) {
-  if (!(await fromVintify(sender))) return { ok: false, error: "Open the Vintify extension icon and add this site's address first." };
-  return { ok: true, enabled: await instantOn(), version: chrome.runtime.getManifest().version };
-}
-async function instantEnable(_msg, sender) {
-  if (!(await fromVintify(sender))) return { ok: false, error: "Open the Vintify extension icon and add this site's address first." };
-  await chrome.storage.local.set({ instant: true });
-  return { ok: true, enabled: true };
+async function visitStatus(_msg, sender) {
+  return (await fromVintify(sender)) ? { ok: true, visit: true, version: chrome.runtime.getManifest().version } : NOT_YOURS;
 }
 
-const inFlight = new Map();
-let queue = Promise.resolve();
-async function instantSearch({ q, max }, sender) {
-  if (!(await fromVintify(sender))) return { ok: false, error: "Open the Vintify extension icon and add this site's address first." };
-  if (!(await instantOn())) return { ok: false, error: "Instant search is switched off in the extension." };
-  const query = String(q ?? "").trim().slice(0, 100);
-  if (query.length < 2) return { ok: false, error: "Type at least 2 letters." };
-  const price = Number(max) > 0 ? Number(max) : null;
-  const url = `https://www.vinted.co.uk/catalog?search_text=${encodeURIComponent(query)}&order=newest_first${price ? `&price_to=${price}&currency=GBP` : ""}`;
-  if (!inFlight.has(url)) {
-    const job = queue.then(() => runInstant(url, sender.tab?.windowId));
-    queue = job.catch(() => {});
-    inFlight.set(url, job);
-    job.catch(() => {}).finally(() => inFlight.delete(url));
+// Kept in session storage because Chrome stops this worker when it's idle.
+async function visits() {
+  const { visits: v = [] } = await chrome.storage.session.get("visits");
+  return v.filter((x) => Date.now() - x.at < VISIT_MS);
+}
+const phrase = (s) => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+async function visitStart({ id, q }, sender) {
+  if (!(await fromVintify(sender)) || !sender.tab) return NOT_YOURS;
+  const query = phrase(q).slice(0, 100);
+  if (query.length < 2 || typeof id !== "string" || id.length > 40) return { ok: false, error: "Type at least 2 letters." };
+  // A new press replaces an older one from the same tab.
+  const others = (await visits()).filter((x) => x.vintifyTab !== sender.tab.id).slice(-4);
+  await chrome.storage.session.set({ visits: [...others, { id, query, at: Date.now(), vintifyTab: sender.tab.id }] });
+  return { ok: true };
+}
+
+// A Vinted page has loaded: is it the search you just pressed the button for? Each press reads one page.
+async function visitCheck(_msg, sender) {
+  const u = new URL(sender.url);
+  if (!sender.tab || u.hostname !== "www.vinted.co.uk" || !u.pathname.startsWith("/catalog")) return { ok: true, id: null };
+  const all = await visits();
+  const mine = all.find((x) => !x.vintedTab && x.query === phrase(u.searchParams.get("search_text")));
+  if (!mine) return { ok: true, id: null };
+  mine.vintedTab = sender.tab.id;
+  await chrome.storage.session.set({ visits: all });
+  return { ok: true, id: mine.id };
+}
+
+async function visitDone({ id, result }, sender) {
+  const all = await visits();
+  const v = all.find((x) => x.id === id && x.vintedTab === sender.tab?.id);
+  if (!v) return { ok: false };
+  await chrome.storage.session.set({ visits: all.filter((x) => x !== v) });
+  const reply = result?.blocked ? { ok: false, error: "Vinted wants to check you're a person, so Vintify stopped. Have a look at the Vinted tab, and leave it a while before you search there again." }
+    : result?.ok ? { ok: true, listings: result.listings } : { ok: false, error: "Vintify couldn't read that Vinted page. Your results are still open in the Vinted tab." };
+  const told = await chrome.tabs.sendMessage(v.vintifyTab, { type: "visitResult", id, reply }).then(() => true, () => false);
+  if (!told) return { ok: false, gone: true };       // the Vintify tab was closed or reloaded
+  if (!reply.ok) return { ok: false };               // stay on Vinted so you can see why
+  const back = await chrome.tabs.update(v.vintifyTab, { active: true }).catch(() => null);
+  if (back) {
+    await chrome.windows.update(back.windowId, { focused: true }).catch(() => {});
+    await chrome.tabs.remove(v.vintedTab).catch(() => {});
   }
-  return inFlight.get(url);
-}
-
-async function runInstant(url, windowId) {
-  // Kept in session storage because Chrome stops this worker when it's idle.
-  const { instantState = {} } = await chrome.storage.session.get("instantState");
-  const now = Date.now();
-  const cache = (instantState.cache || []).filter((c) => now - c.at < INSTANT.cacheMs);
-  const times = (instantState.times || []).filter((t) => now - t < INSTANT.windowMs);
-  const saveState = (patch) => chrome.storage.session.set({ instantState: { cache, times, pausedUntil: 0, ...patch } });
-  const hit = cache.find((c) => c.url === url);
-  if (hit) return { ok: true, listings: hit.listings };
-  if (instantState.pausedUntil > now) return { ok: false, error: `Vinted asked for a check, so instant search is paused for ${Math.ceil((instantState.pausedUntil - now) / 60000)} more min. Open Vinted yourself for now.` };
-  if (times.length >= INSTANT.perWindow) return { ok: false, error: "That's a lot of Vinted searches. Wait a few minutes and try again." };
-  times.push(now);
-  await saveState();
-
-  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
-  let tab;
-  try {
-    tab = await chrome.tabs.create({ url, active: false, ...(windowId != null ? { windowId } : {}) });
-    const r = await quickRead(tab.id);
-    if (r.blocked) {
-      await saveState({ pausedUntil: Date.now() + INSTANT.pauseMs });
-      return { ok: false, error: "Vinted wants to check you're a person. Open Vinted yourself, then try again in 15 minutes." };
-    }
-    if (!r.ok) return r;
-    if (r.listings.length) cache.push({ url, at: Date.now(), listings: r.listings });
-    if (cache.length > 10) cache.shift();
-    await saveState();
-    return { ok: true, listings: r.listings };
-  } finally {
-    clearInterval(keepAlive);
-    // If you clicked into the tab while it was open, leave it for you.
-    const t = tab && (await chrome.tabs.get(tab.id).catch(() => null));
-    if (t && !t.active) await chrome.tabs.remove(t.id).catch(() => {});
-  }
-}
-
-// The page's script loads part-way through, so keep asking until it answers.
-async function quickRead(tabId) {
-  const end = Date.now() + 20000;
-  while (Date.now() < end) {
-    await sleep(400);
-    const r = await chrome.tabs.sendMessage(tabId, { type: "quickread" }).catch(() => null);
-    if (r) return r;
-    if (!(await chrome.tabs.get(tabId).catch(() => null))) return { ok: false, error: "The Vinted tab was closed before it finished." };
-  }
-  return { ok: false, error: "Vinted took too long to load. Try again, or open it on Vinted." };
+  return { ok: true };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  const handler = { api, image, check, autoSet, autoStatus, autoRunNow, instantStatus, instantEnable, instantSearch, myPageSave, watchSet, watchStatus }[msg?.type];
+  const handler = { api, image, check, autoSet, autoStatus, autoRunNow, visitStatus, visitStart, visitCheck, visitDone, myPageSave, watchSet, watchStatus }[msg?.type];
   if (!handler) return false;
   handler(msg, sender).then(reply, (e) => reply({ ok: false, data: { error: String(e) }, error: String(e) }));
   return true; // async reply

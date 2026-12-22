@@ -1,7 +1,7 @@
-// Vintify pages only: lets the Search page ask this extension to look a search up on Vinted.
-// The page can only send a search phrase and a max price; the extension decides what to open.
+// Vintify pages only: lets the Search page tell this extension that you're opening a search on Vinted,
+// and hands the results back. The page can only send a search phrase; it can't make anything open.
 (() => {
-  const TYPES = { hello: "instantStatus", enable: "instantEnable", search: "instantSearch" };
+  const TYPES = { hello: "visitStatus", visit: "visitStart" };
   const post = (msg) => window.postMessage({ from: "vintify-extension", ...msg }, location.origin);
   const ask = (msg) => new Promise((res) => {
     try {
@@ -10,9 +10,15 @@
   });
   window.addEventListener("message", async (e) => {
     if (e.source !== window || e.origin !== location.origin || e.data?.from !== "vintify-page") return;
-    const { id, type, q, max } = e.data;
+    const { id, type, q } = e.data;
     if (!Object.hasOwn(TYPES, type)) return;
-    post({ id, type, reply: await ask({ type: TYPES[type], q, max }) });
+    post({ id, type, reply: await ask({ type: TYPES[type], id, q }) });
+  });
+  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    if (msg?.type !== "visitResult") return false;
+    post({ id: msg.id, type: "result", reply: msg.reply });
+    reply(true);
+    return false;
   });
   post({ type: "ready" }); // the page may have asked before this script loaded
 })();
