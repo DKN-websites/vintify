@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/auth";
 import { runCheck, saveCheck, type Source } from "@/lib/check";
+import { MAX_PHOTO_MB, readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
 import { countItemUse, itemsUsedThisMonth } from "@/lib/users";
 import { LinkError, fetchEbayListing, fetchListingPhotos, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
 
@@ -14,9 +15,10 @@ const num = (v: FormDataEntryValue | null) => { const n = Number(String(v ?? "")
 export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   if (plan && itemsUsedThisMonth() >= plan.itemsPerMonth)
     return NextResponse.json({ error: `You've used all ${plan.itemsPerMonth} items and checks on ${plan.name} this month.${plan.id === "base" ? " Upgrade to Pro for 150 a month." : " Your allowance resets on the 1st."}`, upgrade: plan.id === "base" }, { status: 402 });
+  if (uploadTooBig(req)) return NextResponse.json({ error: TOO_BIG }, { status: 413 });
   const form = await req.formData();
   const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 8);
-  if (files.some((f) => f.size > 15 * 1024 * 1024)) return NextResponse.json({ error: "Each photo must be under 15 MB." }, { status: 400 });
+  if (files.some((f) => f.size > MAX_PHOTO_MB * 1024 * 1024)) return NextResponse.json({ error: `Each photo must be under ${MAX_PHOTO_MB} MB.` }, { status: 400 });
   const link = String(form.get("url") ?? "").trim();
   let source = String(form.get("source") ?? "vinted");
   let price = num(form.get("price")), postage = num(form.get("postage"));
@@ -51,6 +53,9 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
     }
   }
   if (!images.length) return NextResponse.json({ error: "Paste a listing link or add at least one photo or screenshot." }, { status: 400 });
+
+  images = await readablePhotos(images);
+  if (!images.length) return NextResponse.json({ error: UNREADABLE }, { status: 400 });
 
   const input = { price, postage: postage ?? 0, source: (SOURCES.has(source) ? source : "other") as Source, listing: listing ? { title: listing.title } : undefined };
   const result = await runCheck(images, input);

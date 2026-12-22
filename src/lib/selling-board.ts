@@ -239,6 +239,6 @@ export function nudgeToPost(now = new Date()) {
 /** Listings that only exist on the seller's page and have been up for a while. */
 export function stalePageListings(days: number) {
   const rows = db.prepare("SELECT * FROM page_listings WHERE user_id = ? AND status = 'live' AND item_id IS NULL AND listed_at IS NOT NULL AND listed_at < datetime('now', ?)").all(uid(), `-${days} days`) as PageRow[];
-  for (const r of rows) notify("stale", `Time to repost on ${site(r.platform)}: ${r.title.slice(0, 60)}`, `It's been up for ${days}+ days. Delete it and list it again with a different first photo, or drop the price a little.`, "/selling", `stalepage:${r.id}`);
+  for (const r of rows) notify("stale", `Time for a refresh on ${site(r.platform)}: ${r.title.slice(0, 60)}`, `It's been up for ${days}+ days. Try a different first photo, or drop the price a little.`, "/selling", `stalepage:${r.id}`);
   return rows.length;
 }

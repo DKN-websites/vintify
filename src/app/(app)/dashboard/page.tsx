@@ -1,13 +1,14 @@
 import { pageUser, runAs } from "@/lib/auth";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Bell, Coins, PackageCheck, Plus, Radar, ScanSearch, Shirt, Store, Tag } from "lucide-react";
+import { AlertTriangle, Bell, Check, ChevronRight, PartyPopper, Plus, Radar, RefreshCw, ScanSearch, Send, Shirt, type LucideIcon } from "lucide-react";
 import { listItems } from "@/lib/items";
 import { listDeals, listWatches } from "@/lib/deals";
 import { listNotifications } from "@/lib/notify";
+import { getBoard, type Todo } from "@/lib/selling-board";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import { ItemCard } from "@/components/ItemCard";
 import { DealCard } from "@/components/DealCard";
-import { EmptyState, PageHeader, StatCard } from "@/components/ui";
+import { EmptyState, Figures, PageHeader, SectionHead } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
 
@@ -22,78 +23,88 @@ function DashboardInner() {
   const activeDeals = listDeals("active");
   const potential = activeDeals.reduce((s, d) => s + d.est_profit, 0);
   const watches = listWatches();
-  const toDelist = items.flatMap((i) => i.platform_listings.filter((l) => l.status === "needs_delist").map((l) => ({ i, l })));
   const notes = listNotifications(5);
+  const { todo } = getBoard();
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
       <PageHeader
         title="Dashboard"
-        subtitle={new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
-        actions={<><Link href="/selling" className="btn-ghost"><Store className="h-4 w-4 text-orange-500" /> Selling</Link><Link href="/check" className="btn-ghost"><ScanSearch className="h-4 w-4 text-fuchsia-500" /> Fakeometer</Link><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link></>}
+        subtitle={new Date().toLocaleDateString("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" })}
+        actions={<><Link href="/check" className="btn-ghost"><ScanSearch className="h-4 w-4" /> Fakeometer</Link><Link href="/deals" className="btn-ghost"><Radar className="h-4 w-4" /> Find deals</Link><Link href="/new" className="btn-primary hidden sm:inline-flex"><Plus className="h-4 w-4" /> Add item</Link></>}
       />
 
-      {toDelist.length > 0 && (
-        <div className="flex gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-          <div>
-            <div className="font-semibold">Remove {toDelist.length} listing{toDelist.length > 1 ? "s" : ""} now to avoid selling twice</div>
-            <ul className="mt-1 space-y-0.5">
-              {toDelist.map(({ i, l }) => (
-                <li key={i.id + l.platform}><Link className="underline underline-offset-2" href={`/items/${i.id}`}>{i.attributes?.brand} {i.attributes?.item_type}</Link> sold on {i.sold_platform && PLATFORM_RULES[i.sold_platform].name}, still live on <b>{PLATFORM_RULES[l.platform].name}</b></li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
+      <Figures items={[
+        { label: "Stock value", value: `£${Math.round(value).toLocaleString("en-GB")}`, hint: `${plural(unsold.length, "item")} at suggested prices` },
+        { label: "Items for sale", value: String(live.length), hint: `${plural(items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0), "listing")} across all sites` },
+        { label: "Sold", value: `£${Math.round(revenue).toLocaleString("en-GB")}`, hint: plural(sold.length, "item") },
+        { label: "Deal profit found", value: `£${Math.round(potential).toLocaleString("en-GB")}`, hint: `${plural(activeDeals.length, "open deal")}, ${plural(watches.length, "search", "searches")}` },
+      ]} />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Stock value" value={`£${value.toLocaleString()}`} hint={`${unsold.length} items at suggested prices`} icon={Coins} tone="brand" />
-        <StatCard label="Live listings" value={String(live.length)} hint={`${items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0)} across all platforms`} icon={Tag} tone="sky" />
-        <StatCard label="Sold" value={`£${Math.round(revenue).toLocaleString()}`} hint={`${sold.length} items`} icon={PackageCheck} tone="violet" />
-        <StatCard label="Deal profit found" value={`£${Math.round(potential).toLocaleString()}`} hint={`${activeDeals.length} open deals · ${watches.length} searches`} icon={Radar} tone="amber" />
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-3">
-        <section className="min-w-0 space-y-4 xl:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Top new deals</h2>
-            <Link href="/deals" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">All deals <ArrowRight className="h-4 w-4" /></Link>
-          </div>
-          {deals.length ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{deals.map((d) => <DealCard key={d.id} deal={d} />)}</div>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-8 xl:grid-cols-3">
+        <section className="min-w-0 space-y-3 xl:col-span-2">
+          <SectionHead title="To do" count={todo.length} href="/selling" link="Selling" />
+          {todo.length ? (
+            <div className="card divide-y divide-zinc-200 overflow-hidden">{todo.slice(0, 4).map((t) => <TodoLink key={t.key} t={t} />)}</div>
           ) : (
-            <EmptyState icon={Radar} title="No deals yet" body="Tell Vintify what you like to flip and it watches eBay for underpriced, misspelt and badly listed items." action={<Link href="/deals" className="btn-primary">Set up a search</Link>} />
+            <p className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-surface p-4 text-sm text-zinc-700"><Check className="h-4 w-4 shrink-0 text-brand-700" /> {items.length ? "All done. Anything that sells or needs a refresh shows up here." : "Nothing to do yet. Add an item to get started."}</p>
           )}
         </section>
-        <section className="min-w-0 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Activity</h2>
-            <Link href="/notifications" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">All <ArrowRight className="h-4 w-4" /></Link>
-          </div>
-          <div className="card divide-y divide-zinc-100">
+        <section className="min-w-0 space-y-3">
+          <SectionHead title="Activity" href="/notifications" link="All" />
+          <div className="card divide-y divide-zinc-200 overflow-hidden">
             {notes.length ? notes.map((n) => (
               <Link key={n.id} href={n.href ?? "/notifications"} className="flex gap-3 p-4 hover:bg-zinc-50">
                 <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? "bg-zinc-300" : n.type === "delist" ? "bg-red-500" : "bg-brand-500"}`} />
-                <span className="min-w-0"><span className="block truncate text-sm font-medium">{n.title}</span>{n.body && <span className="line-clamp-2 text-xs text-zinc-500">{n.body}</span>}</span>
+                <span className="min-w-0"><span className="line-clamp-2 text-sm font-medium text-ink">{n.title}</span>{n.body && <span className="line-clamp-2 text-xs text-zinc-600">{n.body}</span>}</span>
               </Link>
-            )) : <div className="flex items-center gap-3 p-5 text-sm text-zinc-500"><Bell className="h-4 w-4" /> Nothing yet. Alerts for deals, sales and stale listings appear here.</div>}
+            )) : <p className="flex items-center gap-3 p-4 text-sm text-zinc-600"><Bell className="h-4 w-4 shrink-0" /> Nothing yet. Sales, deals and reminders appear here.</p>}
           </div>
         </section>
       </div>
 
-      <section className="min-w-0 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Recent items</h2>
-          <Link href="/inventory" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">Inventory <ArrowRight className="h-4 w-4" /></Link>
-        </div>
+      <section className="min-w-0 space-y-3">
+        <SectionHead title="Recent items" href="/inventory" link="Inventory" />
         {items.length ? (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{items.slice(0, 4).map((i) => <ItemCard key={i.id} item={i} />)}</div>
         ) : (
           <EmptyState icon={Shirt} title="Add your first item" body="Upload a few photos. Vintify identifies it, prices it and writes listings for Vinted, eBay and Depop." action={<Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link>} />
         )}
       </section>
+
+      <section className="min-w-0 space-y-3">
+        <SectionHead title="Top new deals" href="/deals" link="All deals" />
+        {deals.length ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{deals.map((d) => <DealCard key={d.id} deal={d} />)}</div>
+        ) : (
+          <EmptyState icon={Radar} title="No deals yet" body="Tell Vintify what you like to flip and it watches eBay for underpriced, misspelt and badly listed items." action={<Link href="/deals" className="btn-primary">Set up a search</Link>} />
+        )}
+      </section>
     </div>
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const TODO: Record<Todo["kind"], { icon: LucideIcon; c: string }> = {
+  delist: { icon: AlertTriangle, c: "bg-red-50 text-red-700" },
+  sold: { icon: PartyPopper, c: "bg-violet-50 text-violet-700" },
+  repost: { icon: RefreshCw, c: "bg-amber-50 text-amber-700" },
+  post: { icon: Send, c: "bg-sky-50 text-sky-700" },
+};
+
+/** One job. It opens the item, or the Selling page when there's a question to answer. */
+function TodoLink({ t }: { t: Todo }) {
+  const { icon: Icon, c } = TODO[t.kind];
+  const site = t.kind === "post" ? "" : PLATFORM_RULES[t.platform].name;
+  const text = t.kind === "delist" ? `Take it down from ${site}` : t.kind === "sold" ? `Did it sell on ${site}?` : t.kind === "repost" ? `Freshen it up on ${site}` : "Ready to post";
+  const href = t.kind === "sold" || !t.itemId ? "/selling" : `/items/${t.itemId}`;
+  return (
+    <Link href={href} className="flex items-center gap-3 p-4 hover:bg-zinc-50">
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${c}`}><Icon className="h-4.5 w-4.5" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{text}</span><span className="block truncate text-sm text-zinc-600">{t.name}</span></span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
+    </Link>
   );
 }
 

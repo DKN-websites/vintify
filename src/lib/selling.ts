@@ -2,7 +2,8 @@ import type { Platform } from "./types";
 
 /**
  * Listing helper rules shared by the server and the browser: when to post on each site and
- * when a listing needs reposting. Pure functions only (no database), so the item page can use them too.
+ * when a listing needs freshening up. Never suggest deleting a listing and posting it again: Vinted allows one
+ * listing per item and seller guides warn against it. Pure functions only (no database), so the item page can use them too.
  *
  * Best times are UK time (Europe/London) and come from common seller guidance, for example
  * topdowntrading.co.uk's "best times to list" guide: evenings, and Sunday/Monday most of all.
@@ -68,26 +69,26 @@ export function friendlyTime(d: Date, now = new Date()) {
 }
 
 // ---------------- Is it getting enough views? ----------------
-export const REPOST_TIPS: Record<Platform, string[]> = {
+export const REFRESH_TIPS: Record<Platform, string[]> = {
   vinted: [
-    "Delete it and upload it again as a new listing. Vinted shows new listings first, so a fresh upload gets seen again.",
-    "Use a different first photo (a clear, bright, full-length shot works best).",
-    "Send an offer to anyone who favourited it before you delete it.",
+    "Change the first photo (a clear, bright, full-length shot works best).",
+    "Send an offer to anyone who favourited it.",
+    "Add the brand, size, colour and measurements if any are missing, so it shows in more searches.",
     "Drop the price by about 10% if it's had views but no likes.",
   ],
   depop: [
-    "Edit and save the listing, or delete it and list it again. Fresh listings move back up in search.",
-    "Change the first photo and the first line of the description (that's what people see first).",
+    "Edit the listing: change the first photo and the first line of the description (that's what people see first).",
     "Send an offer to anyone who liked it.",
     "Drop the price by about 10% if it's had views but no likes.",
   ],
   ebay: [
     "Send an offer to watchers from the listing page.",
-    "Lower the price a little, or end it and publish it again from Vintify.",
+    "Lower the price a little, then press Update on eBay in Vintify.",
     "Add more item specifics and measurements so it shows in more searches.",
   ],
 };
 
+/** "repost" is the old name for "needs a refresh". It stays because installed copies of the extension look for it. */
 export type Health = "new" | "check" | "ok" | "slow" | "repost";
 export interface HealthResult { level: Health; title: string; detail: string }
 
@@ -100,17 +101,17 @@ export function listingHealth(listedAt: string | null, views: number | null, lik
   const days = Math.max(0, (now.getTime() - since.getTime()) / 86400_000);
   const d = Math.floor(days);
   const age = d === 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`;
-  if (days >= 14) return { level: "repost", title: "Time to repost", detail: `Listed ${age}. After two weeks most listings stop showing up, so repost it.` };
+  if (days >= 14) return { level: "repost", title: "Time for a refresh", detail: `Listed ${age}. Older listings get seen less, so change the first photo, lower the price a little or send an offer.` };
   if (views == null && likes == null) {
     if (days < 3) return { level: "new", title: "Just listed", detail: `Listed ${age}. Check back in a couple of days.` };
-    return { level: "check", title: "How's it doing?", detail: `Listed ${age}. Type in its views and likes so Vintify can tell you if it needs reposting.` };
+    return { level: "check", title: "How's it doing?", detail: `Listed ${age}. Type in its views and likes so Vintify can tell you if it needs a refresh.` };
   }
   const v = views ?? 0, l = likes ?? 0;
   if (days < 2) return { level: "new", title: "Just listed", detail: `${v} views and ${l} likes so far. Give it a couple of days.` };
   const expected = 5 * Math.min(days, 7);
-  if (views != null && v < expected * 0.5) return { level: "repost", title: "Not getting seen", detail: `Only ${v} views in ${d} days. Repost it at a good time so it's shown as new again.` };
+  if (views != null && v < expected * 0.5) return { level: "repost", title: "Not getting seen", detail: `Only ${v} views in ${d} days. Try a new first photo, or lower the price a little.` };
   if (views != null && v >= 40 && l === 0) return { level: "slow", title: "Seen but not liked", detail: `${v} views but no likes, so people see it and scroll past. Try a better first photo or a lower price.` };
   if (days >= 7 && l > 0) return { level: "slow", title: "Liked but not sold", detail: `${l} ${l === 1 ? "person likes" : "people like"} it. Send them an offer (about 10% off) to tip them over.` };
-  if (days >= 7 && l === 0) return { level: "repost", title: "No likes after a week", detail: "Repost it with a different first photo, or lower the price a little." };
+  if (days >= 7 && l === 0) return { level: "repost", title: "No likes after a week", detail: "Try a different first photo, or lower the price a little." };
   return { level: "ok", title: "Doing fine", detail: `${views != null ? `${v} views` : ""}${views != null && likes != null ? " and " : ""}${likes != null ? `${l} likes` : ""} in ${d} days. Leave it for now.` };
 }

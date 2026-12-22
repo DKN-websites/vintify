@@ -43,6 +43,7 @@ export const POST = withUser(async (req: Request, { params }: Ctx) => {
   if (item.status === "sold") return NextResponse.json({ error: "This item has already sold." }, { status: 409 });
   const draft = item.listings?.find((l) => l.platform === "ebay");
   if (!draft) return NextResponse.json({ error: "Write the listings first." }, { status: 400 });
+  if (!(draft.price > 0)) return NextResponse.json({ error: "Set a price for the eBay listing first." }, { status: 400 });
   const { categoryId, aspects } = await req.json();
   if (!categoryId) return NextResponse.json({ error: "Choose a category." }, { status: 400 });
   const base = (process.env.APP_URL || new URL(req.url).origin).replace(/\/$/, "");

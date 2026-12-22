@@ -3,7 +3,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
-import { STATUS_BADGE } from "@/components/ui";
+import { PAPER, STATUS_BADGE } from "@/components/ui";
+import { jsonBody, send } from "@/lib/send";
 import SellHelper from "./SellHelper";
 import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
 
@@ -11,19 +12,23 @@ const CONDITIONS: Condition[] = ["new_with_tags", "new_without_tags", "very_good
 const pretty = (s: string) => s.replace(/_/g, " ");
 
 async function call(url: string, init?: RequestInit): Promise<Item> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const j = await res.json();
-  if (!res.ok) throw new Error(j.error || "Request failed");
-  return j;
+  const res = await send<Item>(url, { headers: { "Content-Type": "application/json" }, ...init }, 300_000);
+  if (!res.ok) throw new Error(res.error);
+  return res.data;
 }
 
-export default function ItemView({ initial, auto }: { initial: Item; auto: boolean }) {
+export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item; auto: boolean; skipped?: number }) {
   const router = useRouter();
   const [item, setItem] = useState(initial);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [platforms, setPlatforms] = useState<Platform[]>([...PLATFORMS]);
   const ran = useRef(false);
+  /** Typing that isn't saved yet, so the AI buttons can ask before replacing it. */
+  const [unsaved, setUnsaved] = useState({ details: false, listings: false });
+  const onDetailsDirty = useCallback((d: boolean) => setUnsaved((u) => (u.details === d ? u : { ...u, details: d })), []);
+  const onListingsDirty = useCallback((d: boolean) => setUnsaved((u) => (u.listings === d ? u : { ...u, listings: d })), []);
+  const [skippedNote] = useState(skipped); // kept after the address is tidied up
 
   const run = useCallback(async (label: string, fn: () => Promise<Item>) => {
     setStep(label);
@@ -40,9 +45,9 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
     }
   }, []);
 
-  const identify = () => run("Identifying the item…", () => call(`/api/items/${item.id}/identify`, { method: "POST" }));
-  const price = () => run("Checking prices across platforms…", () => call(`/api/items/${item.id}/price`, { method: "POST" }));
-  const write = () => run("Writing listings…", () => call(`/api/items/${item.id}/listings`, { method: "POST", body: JSON.stringify({ platforms }) }));
+  const identify = () => (!unsaved.details || confirm("Your changes to the item details aren't saved. Replace them?")) && void run("Identifying the item…", () => call(`/api/items/${item.id}/identify`, { method: "POST" })).catch(() => {});
+  const price = () => void run("Checking prices across platforms…", () => call(`/api/items/${item.id}/price`, { method: "POST" })).catch(() => {});
+  const write = () => (!unsaved.listings || confirm("Your changes to the listings aren't saved. Replace them with a new version?")) && void run("Writing listings…", () => call(`/api/items/${item.id}/listings`, { method: "POST", body: JSON.stringify({ platforms }) })).catch(() => {});
 
   useEffect(() => {
     if (!auto || ran.current) return;
@@ -58,13 +63,14 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
     })();
   }, [auto, item, run, router]);
 
-  const save = (patch: Partial<Item>) => run("Saving…", () => call(`/api/items/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) }));
+  const save = (patch: Partial<Item>) => run("Saving…", () => call(`/api/items/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) })).catch(() => {});
   const setStatus = (platform: Platform, action: "listed" | "sold" | "delisted", url?: string) =>
-    run("Updating inventory…", () => call(`/api/items/${item.id}/platforms`, { method: "POST", body: JSON.stringify({ platform, action, url }) }));
+    run("Updating inventory…", () => call(`/api/items/${item.id}/platforms`, { method: "POST", body: JSON.stringify({ platform, action, url }) })).catch(() => {});
 
   async function remove() {
     if (!confirm("Delete this item and its photos?")) return;
-    await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+    const res = await send(`/api/items/${item.id}`, { method: "DELETE" });
+    if (!res.ok) return setError(res.error);
     router.push("/inventory");
     router.refresh();
   }
@@ -85,15 +91,17 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
       )}
       {error && <div className="card border-red-300 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
+      {skippedNote > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{skippedNote === 1 ? "One photo couldn't be read, so it was left out. It may be damaged or over 25 MB." : `${skippedNote} photos couldn't be read, so they were left out. They may be damaged or over 25 MB.`}</p>}
+
       <Photos item={item} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="card space-y-4 p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-ink">Item details</h2>
             <button className="btn-ghost" onClick={identify} disabled={!!step}>{a ? "Re-identify" : "Identify"}</button>
           </div>
-          {a ? <Attributes attrs={a} onSave={(attributes) => save({ attributes })} busy={!!step} /> : <p className="text-sm text-zinc-500">Not identified yet.</p>}
+          {a ? <Attributes attrs={a} onSave={(attributes) => save({ attributes })} busy={!!step} onDirty={onDetailsDirty} /> : <p className="text-sm text-zinc-500">Not identified yet.</p>}
         </section>
 
         <section className="card space-y-4 p-5">
@@ -119,7 +127,7 @@ export default function ItemView({ initial, auto }: { initial: Item; auto: boole
           <button className="btn-ghost ml-auto" onClick={write} disabled={!!step || !a || !platforms.length}>{item.listings ? "Rewrite" : "Write listings"}</button>
         </div>
         {item.listings ? (
-          <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} onItem={setItem} busy={!!step} />
+          <Listings item={item} onSave={(listings) => save({ listings })} onStatus={setStatus} onItem={setItem} onDirty={onListingsDirty} busy={!!step} />
         ) : (
           <p className="text-sm text-zinc-500">No listings yet.</p>
         )}
@@ -155,16 +163,18 @@ function Photos({ item }: { item: Item }) {
   );
 }
 
-function Attributes({ attrs, onSave, busy }: { attrs: ItemAttributes; onSave: (a: ItemAttributes) => void; busy: boolean }) {
+function Attributes({ attrs, onSave, busy, onDirty }: { attrs: ItemAttributes; onSave: (a: ItemAttributes) => void; busy: boolean; onDirty: (d: boolean) => void }) {
   const [a, setA] = useState(attrs);
-  useEffect(() => setA(attrs), [attrs]);
+  const savedAttrs = JSON.stringify(attrs);
+  useEffect(() => setA(JSON.parse(savedAttrs)), [savedAttrs]); // only when the saved details change, so other buttons don't wipe typing
   const text = (k: keyof ItemAttributes, label: string) => (
     <label className="space-y-1">
       <span className="label">{label}</span>
       <input className="input" value={String(a[k] ?? "")} onChange={(e) => setA({ ...a, [k]: e.target.value })} />
     </label>
   );
-  const dirty = JSON.stringify(a) !== JSON.stringify(attrs);
+  const dirty = JSON.stringify(a) !== savedAttrs;
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   return (
     <div className="space-y-3">
       {a.confidence < 0.6 && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Low confidence ({Math.round(a.confidence * 100)}%). Check the brand and size, and add a clear photo of the label.</p>}
@@ -201,9 +211,9 @@ function Pricing({ item }: { item: Item }) {
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3 text-center">
         {[["Quick sale", p.quick_sale_price], ["Suggested", p.suggested_price], ["Max", p.max_price]].map(([l, v]) => (
-          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-brand-600 text-white" : "bg-zinc-100"}`}>
-            <div className="text-xs opacity-80">{l}</div>
-            <div className="text-2xl font-semibold">£{v}</div>
+          <div key={l} className={`rounded-xl p-3 ${l === "Suggested" ? "bg-ticket text-ticket-ink" : "bg-zinc-100 text-ink"}`}>
+            <div className="text-xs">{l}</div>
+            <div className="text-2xl font-semibold tabular-nums">£{v}</div>
           </div>
         ))}
       </div>
@@ -212,10 +222,10 @@ function Pricing({ item }: { item: Item }) {
       </div>
       <div>
         <div className="label mb-1">You keep (after seller fees, before postage)</div>
-        <div className="flex gap-4 text-sm">
+        <div className="grid grid-cols-3 gap-2 text-sm">
           {PLATFORMS.map((pl) => (
-            <span key={pl} title={PLATFORM_RULES[pl].feeNote}>
-              {PLATFORM_RULES[pl].name}: <b>£{(p.suggested_price - PLATFORM_RULES[pl].feeEstimate(p.suggested_price)).toFixed(2)}</b>
+            <span key={pl} title={PLATFORM_RULES[pl].feeNote} className={`flex flex-wrap items-baseline justify-between gap-x-2 rounded-lg px-3 py-2 text-ticket-ink ${PAPER[pl]}`}>
+              {PLATFORM_RULES[pl].name} <b className="tabular-nums">£{(p.suggested_price - PLATFORM_RULES[pl].feeEstimate(p.suggested_price)).toFixed(2)}</b>
             </span>
           ))}
         </div>
@@ -256,15 +266,19 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function Listings({ item, onSave, onStatus, onItem, busy }: {
+function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
   item: Item;
   onItem: (i: Item) => void;
+  onDirty: (d: boolean) => void;
   onSave: (l: ListingDraft[]) => void;
   onStatus: (p: Platform, action: "listed" | "sold" | "delisted", url?: string) => void;
   busy: boolean;
 }) {
   const [drafts, setDrafts] = useState(item.listings!);
-  useEffect(() => setDrafts(item.listings!), [item.listings]);
+  const saved = JSON.stringify(item.listings);
+  useEffect(() => setDrafts(JSON.parse(saved)), [saved]); // only when the saved listings change, so other buttons don't wipe typing
+  const dirty = JSON.stringify(drafts) !== saved;
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const [tab, setTab] = useState<Platform>(drafts[0]?.platform ?? "vinted");
   const [url, setUrl] = useState("");
   const l = drafts.find((d) => d.platform === tab) ?? drafts[0];
@@ -272,17 +286,18 @@ function Listings({ item, onSave, onStatus, onItem, busy }: {
   const r = PLATFORM_RULES[l.platform];
   const pl = item.platform_listings.find((x) => x.platform === l.platform);
   const update = (patch: Partial<ListingDraft>) => setDrafts(drafts.map((d) => (d.platform === l.platform ? { ...d, ...patch } : d)));
-  const dirty = JSON.stringify(drafts) !== JSON.stringify(item.listings);
+  // A cleared price is NaN here. It must not be saved as £0.
+  const noPrice = drafts.filter((d) => !(d.price > 0) && d.price !== item.listings?.find((s) => s.platform === d.platform)?.price).map((d) => PLATFORM_RULES[d.platform].name);
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 border-b">
+      <div role="group" aria-label="Which site's listing" className="flex gap-1 overflow-x-auto rounded-xl border border-zinc-200 bg-surface p-1">
         {drafts.map((d) => {
           const s = item.platform_listings.find((x) => x.platform === d.platform)?.status;
           return (
-            <button key={d.platform} onClick={() => setTab(d.platform)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === d.platform ? "border-brand-600 font-medium" : "border-transparent text-zinc-500"}`}>
+            <button key={d.platform} aria-pressed={tab === d.platform} onClick={() => setTab(d.platform)} className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${tab === d.platform ? `${PAPER[d.platform]} text-ticket-ink` : "text-zinc-700 hover:bg-zinc-100"}`}>
               {PLATFORM_RULES[d.platform].name}
-              {s && <span className={`ml-2 rounded-full px-1.5 text-xs ${s === "needs_delist" ? "bg-red-100 text-red-700" : "bg-zinc-100"}`}>{pretty(s)}</span>}
+              {s && <span className={`rounded-full px-1.5 text-xs font-normal ${s === "needs_delist" ? "bg-[#dc2626] text-white" : tab === d.platform ? "bg-black/10" : "bg-zinc-100"}`}>{s === "needs_delist" ? "take down" : s === "delisted" ? "removed" : pretty(s)}</span>}
             </button>
           );
         })}
@@ -295,8 +310,8 @@ function Listings({ item, onSave, onStatus, onItem, busy }: {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-3 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="min-w-0 space-y-3 lg:col-span-2">
           {r.titleMax > 0 && (
             <label className="block space-y-1">
               <span className="flex justify-between"><span className="label">Title</span><span className="flex gap-3 text-xs text-zinc-500">{l.title.length}/{r.titleMax}<Copy text={l.title} /></span></span>
@@ -307,16 +322,21 @@ function Listings({ item, onSave, onStatus, onItem, busy }: {
             <span className="flex justify-between"><span className="label">Description</span><span className="flex gap-3 text-xs text-zinc-500">{l.description.length}/{r.descriptionMax}<Copy text={l.description} /></span></span>
             <textarea className="input font-mono text-xs" rows={12} maxLength={r.descriptionMax} value={l.description} onChange={(e) => update({ description: e.target.value })} />
           </label>
-          {dirty && <button className="btn-primary" disabled={busy} onClick={() => onSave(drafts)}>Save listing edits</button>}
+          {dirty && (
+            <div className="flex flex-wrap items-center gap-3">
+              <button className="btn-primary" disabled={busy || noPrice.length > 0} onClick={() => onSave(drafts)}>Save listing edits</button>
+              {noPrice.length > 0 && <span role="alert" className="text-sm text-red-700">Enter a price above £0 for {noPrice.join(" and ")} to save.</span>}
+            </div>
+          )}
         </div>
         <div className="space-y-3">
           <label className="block space-y-1">
             <span className="label">Price (£)</span>
-            <input className="input" type="number" min={1} value={l.price} onChange={(e) => update({ price: Number(e.target.value) })} />
+            <input className="input" type="number" min={0.01} step="any" inputMode="decimal" aria-invalid={!(l.price > 0)} value={Number.isFinite(l.price) ? l.price : ""} onChange={(e) => update({ price: e.target.value === "" ? NaN : Number(e.target.value) })} />
           </label>
           <div className="space-y-1">
             <span className="label">Form fields</span>
-            <dl className="divide-y rounded-lg border text-sm">
+            <dl className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 text-sm">
               {Object.entries(l.fields).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-2 px-3 py-1.5">
                   <dt className="w-24 shrink-0 text-zinc-500">{k}</dt>
@@ -330,7 +350,7 @@ function Listings({ item, onSave, onStatus, onItem, busy }: {
       </div>
 
       {l.platform === "ebay" && item.status !== "sold" && <EbayPublish item={item} dirty={dirty} onItem={onItem} />}
-      {item.status !== "sold" && <SellHelper item={item} listing={l} onItem={onItem} onRepost={(u) => onStatus(l.platform, "listed", u)} busy={busy} />}
+      {item.status !== "sold" && <SellHelper item={item} listing={l} onItem={onItem} onRefreshed={() => onStatus(l.platform, "listed")} busy={busy} />}
 
       <div className="space-y-3 rounded-xl bg-zinc-50 p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -369,29 +389,27 @@ function EbayPublish({ item, dirty, onItem }: { item: Item; dirty: boolean; onIt
 
   async function load(category?: string) {
     setBusy("load"); setErr("");
-    const res = await fetch(`/api/items/${item.id}/ebay${category ? `?category=${category}` : ""}`);
-    const j = await res.json();
+    const res = await send<EbayDraft>(`/api/items/${item.id}/ebay${category ? `?category=${category}` : ""}`);
     setBusy("");
-    if (!res.ok) return setErr(j.error);
+    if (!res.ok) return setErr(res.error);
+    const j = res.data;
     setD(j);
     setVals(Object.fromEntries(j.aspects.map((a: EbayDraft["aspects"][number]) => [a.name, a.value])));
   }
   async function publish() {
     setBusy("pub"); setErr("");
-    const res = await fetch(`/api/items/${item.id}/ebay`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categoryId: d!.categoryId, aspects: vals }) });
-    const j = await res.json();
+    const res = await send<Item>(`/api/items/${item.id}/ebay`, jsonBody({ categoryId: d!.categoryId, aspects: vals }), 150_000);
     setBusy("");
-    if (!res.ok) return setErr(j.error);
-    onItem(j); setOpen(false);
+    if (!res.ok) return setErr(res.error);
+    onItem(res.data); setOpen(false);
   }
   async function end() {
     if (!confirm("End this eBay listing?")) return;
     setBusy("end"); setErr("");
-    const res = await fetch(`/api/items/${item.id}/ebay`, { method: "DELETE" });
-    const j = await res.json();
+    const res = await send<Item>(`/api/items/${item.id}/ebay`, { method: "DELETE" });
     setBusy("");
-    if (!res.ok) return setErr(j.error);
-    onItem(j);
+    if (!res.ok) return setErr(res.error);
+    onItem(res.data);
   }
 
   const missing = d?.aspects.filter((a) => a.required && !vals[a.name]?.trim()).map((a) => a.name) ?? [];

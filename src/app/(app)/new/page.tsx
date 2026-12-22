@@ -1,6 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PhotoGrid } from "@/components/PhotoGrid";
+import { send } from "@/lib/send";
 import { ImagePlus, Loader2, Sparkles } from "lucide-react";
 
 export default function NewItem() {
@@ -18,15 +20,15 @@ export default function NewItem() {
     setError("");
     const fd = new FormData();
     files.forEach((f) => fd.append("photos", f));
-    const res = await fetch("/api/items", { method: "POST", body: fd });
-    const j = await res.json();
+    const res = await send("/api/items", { method: "POST", body: fd }, 300_000);
+    const j = res.data;
     if (!res.ok) {
-      setError(j.error + (j.upgrade ? " " : ""));
+      setError(res.error);
       setUpgrade(!!j.upgrade);
       setBusy(false);
       return;
     }
-    router.push(`/items/${j.id}?auto=1`);
+    router.push(`/items/${j.id}?auto=1${j.skipped ? `&skipped=${j.skipped}` : ""}`);
   }
 
   return (
@@ -46,18 +48,8 @@ export default function NewItem() {
         <span className="text-xs text-zinc-500">JPG, PNG, WebP or HEIC</span>
         <input type="file" accept="image/*,.heic,.heif" multiple className="hidden" onChange={(e) => add(e.target.files)} />
       </label>
-      {files.length > 0 && (
-        <div className="grid grid-cols-4 gap-2">
-          {files.map((f, i) => (
-            <div key={i} className="relative">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={URL.createObjectURL(f)} alt="" className="aspect-square w-full rounded-lg object-cover" />
-              <button onClick={() => setFiles(files.filter((_, j) => j !== i))} className="absolute right-1 top-1 rounded-full bg-black/60 px-2 text-xs text-white">✕</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}</p>}
+      <PhotoGrid files={files} onRemove={(i) => setFiles(files.filter((_, j) => j !== i))} className="grid-cols-4" />
+      {error && <p role="alert" className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}</p>}
       <button className="btn-primary h-12 w-full text-base" disabled={!files.length || busy} onClick={submit}>
         {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Uploading and enhancing photos…</> : <><Sparkles className="h-4 w-4" /> Price it and write my listings</>}
       </button>

@@ -51,7 +51,7 @@ export function AlertsButton() {
 
   if (state === "loading" || state === "none") return null;
   const text = {
-    off: "Get an alert on this device when something sells, or when it's time to post or repost.",
+    off: "Get an alert on this device when something sells, or when it's time to post or freshen up a listing.",
     on: "Alerts are on for this device.",
     iphone: "To get alerts on your iPhone, tap Share, then Add to Home Screen. Open Vintify from there and come back to this page.",
     blocked: "Alerts are blocked for Vintify on this device. Allow notifications for this site in your browser settings.",

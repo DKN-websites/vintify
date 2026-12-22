@@ -5,6 +5,8 @@ import { COOKIE, sessionConfigured, verifySession } from "@/lib/session";
 /**
  * Public: landing, sign in/up, legal pages, photo files (eBay must fetch them), health, cron,
  * webhooks (eBay, Stripe) and the extension API (which checks its own key).
+ * Photo uploads skip this file altogether: Next.js cuts a request off at 10 MB when it passes through middleware.
+ * Those routes check the user themselves (withUser and withExt).
  * Everything else needs a signed-in user; plan checks happen in the pages and API routes.
  */
 const PUBLIC = [
@@ -27,5 +29,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)"],
+  matcher: ["/((?!api/items$|api/check$|api/ext/check$|share-target$|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)"],
 };

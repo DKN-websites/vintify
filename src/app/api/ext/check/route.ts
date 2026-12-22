@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 import { withExt, parseBody, platformSchema } from "../_shared";
 import { runCheck, saveCheck } from "@/lib/check";
+import { readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
 import { activePlan, countItemUse, itemsUsedThisMonth } from "@/lib/users";
 
 export const runtime = "nodejs";
@@ -23,9 +24,11 @@ export const POST = withExt(async (req, _ctx, user) => {
   const plan = activePlan(user)!;
   if (itemsUsedThisMonth() >= plan.itemsPerMonth)
     return Response.json({ error: `You've used all ${plan.itemsPerMonth} items and checks on ${plan.name} this month.` }, { status: 402 });
+  if (uploadTooBig(req)) return Response.json({ error: TOO_BIG }, { status: 413 });
   const [body, bad] = await parseBody(req, schema);
   if (bad) return bad;
-  const images = body.images.map((b) => Buffer.from(b, "base64")).filter((b) => b.length > 0);
+  const images = await readablePhotos(body.images.map((b) => Buffer.from(b, "base64")));
+  if (!images.length) return Response.json({ error: UNREADABLE }, { status: 400 });
   const input = { price: body.price, postage: body.postage, source: body.platform, listing: { title: body.title, description: body.description, details: body.details } };
   const result = await runCheck(images, input);
   countItemUse();

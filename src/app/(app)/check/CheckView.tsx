@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ImagePlus, Link2, Share2, Loader2, ScanSearch, X } from "lucide-react";
+import { ImagePlus, Link2, Share2, Loader2, ScanSearch } from "lucide-react";
 import { CheckReport, type Res } from "@/components/CheckReport";
+import { PhotoGrid } from "@/components/PhotoGrid";
+import { send } from "@/lib/send";
 import { PageHeader } from "@/components/ui";
 
 
@@ -63,10 +65,10 @@ export default function CheckView() {
     files.forEach((f) => fd.append("photos", f));
     if (url.trim()) fd.append("url", url.trim());
     fd.append("price", price); fd.append("postage", postage); fd.append("source", source);
-    const res = await fetch("/api/check", { method: "POST", body: fd });
-    const j = await res.json().catch(() => ({ error: "Something went wrong. Please try again." }));
+    const res = await send("/api/check", { method: "POST", body: fd }, 300_000);
+    const j = res.data;
     setBusy(false);
-    if (!res.ok) { setError(j.error ?? "Something went wrong."); setUpgrade(!!j.upgrade); setUseExt(!!j.useExtension); return; }
+    if (!res.ok) { setError(res.error); setUpgrade(!!j.upgrade); setUseExt(!!j.useExtension); return; }
     if (j.id) { router.push(`/check/${j.id}`); return; }
     setResult(j);
   }
@@ -97,22 +99,12 @@ export default function CheckView() {
             onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}
             className="card flex cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed p-8 text-center transition hover:border-brand-500 sm:p-10"
           >
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet-400 to-fuchsia-500 text-white shadow-soft"><ImagePlus className="h-6 w-6" /></span>
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700"><ImagePlus className="h-6 w-6" /></span>
             <span className="font-medium">Add photos or screenshots</span>
             <span className="max-w-sm text-xs text-zinc-500">Best: the logo, the brand label, the care and wash tags, and any badges or zips close up. Up to 8.</span>
             <input type="file" accept="image/*,.heic,.heif" multiple className="hidden" onChange={(e) => add(e.target.files)} />
           </label>
-          {files.length > 0 && (
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
-              {files.map((f, i) => (
-                <div key={i} className="relative">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={URL.createObjectURL(f)} alt="" className="aspect-square w-full rounded-lg object-cover" />
-                  <button type="button" aria-label="Remove photo" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white"><X className="h-3.5 w-3.5" /></button>
-                </div>
-              ))}
-            </div>
-          )}
+          <PhotoGrid files={files} onRemove={(i) => setFiles(files.filter((_, j) => j !== i))} className="grid-cols-4 sm:grid-cols-8" />
         </div>
 
         <div className="card space-y-4 p-5">
