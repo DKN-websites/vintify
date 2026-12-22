@@ -264,6 +264,26 @@ function migrate(db: Database.Database) {
     `);
     db.pragma("user_version = 3");
   }).immediate();
+  // v4: views and likes over time for the seller's own listings, and price drops on deals.
+  db.transaction(() => {
+    const v = db.pragma("user_version", { simple: true }) as number;
+    if (v >= 4) return;
+    db.exec(`
+      ALTER TABLE page_listings ADD COLUMN views INTEGER;
+      ALTER TABLE page_listings ADD COLUMN likes INTEGER;
+      ALTER TABLE deals ADD COLUMN was_price REAL;
+      CREATE TABLE IF NOT EXISTS listing_stats (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        platform TEXT NOT NULL,
+        listing_id TEXT NOT NULL,                      -- the site's own id for the listing
+        at TEXT NOT NULL,                              -- UTC ISO time
+        views INTEGER,
+        likes INTEGER,
+        PRIMARY KEY (user_id, platform, listing_id, at)
+      );
+    `);
+    db.pragma("user_version = 4");
+  }).immediate();
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());

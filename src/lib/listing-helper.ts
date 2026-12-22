@@ -3,6 +3,7 @@ import { db } from "./db";
 import { uid } from "./context";
 import { getItem } from "./items";
 import { idFromUrl, type ExtPlatform } from "./extension";
+import { recordStats } from "./listing-stats";
 import { notify } from "./notify";
 import { PLATFORM_RULES } from "./platforms";
 import { listingHealth, nextBestTime, friendlyTime } from "./selling";
@@ -27,7 +28,11 @@ export function saveStats(itemId: string, platform: Platform, views: number | nu
   const r = db.prepare("UPDATE platform_listings SET views = ?, likes = ?, stats_at = datetime('now') WHERE item_id = ? AND platform = ? AND status = 'live'")
     .run(views, likes, itemId, platform);
   if (!r.changes) throw new Error(`Mark it listed on ${PLATFORM_RULES[platform].name} first.`);
-  return getItem(itemId)!;
+  const item = getItem(itemId)!;
+  const pl = item.platform_listings.find((p) => p.platform === platform);
+  const listing = pl?.external_id ?? (pl?.url && platform !== "ebay" ? idFromUrl(platform, pl.url) : null);
+  if (listing) recordStats(platform, listing, views, likes);
+  return item;
 }
 
 /**
@@ -42,7 +47,14 @@ export function saveStatsFromPage(platform: ExtPlatform, url: string, views: num
      WHERE i.user_id = ? AND pl.platform = ? AND pl.status = 'live'`
   ).all(uid(), platform) as { item_id: string; url: string | null; external_id: string | null }[];
   const row = rows.find((r) => (id && (r.external_id === id || (r.url && idFromUrl(platform, r.url) === id))) || (r.url && clean(r.url) === clean(url)));
-  if (!row) return null;
+  if (!row) {
+    // Not made in Vintify, but it may be on the page the seller added to Selling.
+    const own = id ? db.prepare("SELECT id, title, listed_at FROM page_listings WHERE user_id = ? AND platform = ? AND external_id = ? AND status = 'live'").get(uid(), platform, id) as { id: string; title: string; listed_at: string | null } | undefined : undefined;
+    if (!own) return null;
+    db.prepare("UPDATE page_listings SET views = COALESCE(?, views), likes = COALESCE(?, likes) WHERE id = ?").run(views, likes, own.id);
+    recordStats(platform, id!, views, likes);
+    return { item_id: null, name: own.title, health: listingHealth(own.listed_at, views, likes) };
+  }
   const item = saveStats(row.item_id, platform, views, likes);
   const pl = item.platform_listings.find((p) => p.platform === platform)!;
   return { item_id: item.id, name: itemName(item.id), health: listingHealth(pl.listed_at, pl.views, pl.likes) };
@@ -100,7 +112,7 @@ export function checkListingHealth() {
       n++;
     } else if (h.level === "repost" && r.stats_at) {
       // 14+ day listings are covered by the stale check; this one is for low views the seller reported.
-      notify("stale", `Freshen up your ${name} on ${site}`, `${h.detail} Next busy time: ${friendlyTime(nextBestTime(r.platform))}.`, `/items/${r.item_id}`, `${key}:repost:${r.stats_at.slice(0, 10)}`);
+      notify("stale", `Freshen up your ${name} on ${site}`, `${h.detail} Next busy time: ${friendlyTime(nextBestTime(r.platform))}.`, `/items/${r.item_id}`, `${key}:repost`);
       n++;
     }
   }

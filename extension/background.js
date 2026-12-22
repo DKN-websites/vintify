@@ -85,8 +85,7 @@ async function schedule(firstSoon = false) {
   const s = await autoSettings();
   await chrome.alarms.clear(ALARM);
   if (!s.enabled) return;
-  // Not on the dot: 85% to 115% of the interval, so it never looks like a timer.
-  const delayInMinutes = firstSoon ? between(1, 2) : s.every * between(0.85, 1.15);
+  const delayInMinutes = firstSoon ? 1 : s.every;
   chrome.alarms.create(ALARM, { delayInMinutes });
   await autoState({ nextRun: Date.now() + delayInMinutes * 60000 });
 }
@@ -101,7 +100,7 @@ function waitForLoad(tabId, timeout = 40000) {
   });
 }
 
-// Opens one search in a background tab, waits for it like a person would, reads it and closes it.
+// Opens one search in a background tab, waits for it to load, reads it and closes it.
 async function readSearch(url) {
   const [win] = await chrome.windows.getAll({ windowTypes: ["normal"] });
   if (!win) return { ok: false, error: "No Chrome window open." };
@@ -143,6 +142,11 @@ async function runAuto({ manual = false } = {}) {
       if (i) await sleep(between(15000, 45000));
       if (!manual && !(await autoSettings()).enabled) break; // switched off mid-round
       const page = await readSearch(w.urls[p]);
+      if (page.blocked) {
+        await chrome.storage.local.set({ auto: { ...(await autoSettings()), enabled: false } });
+        await chrome.alarms.clear(ALARM);
+        throw new Error("Vinted asked for a check, so auto-search was switched off. Open Vinted yourself for now.");
+      }
       if (!page.ok || !page.listings?.length) continue;
       const res = await api({ path: "/api/ext/autoscan", method: "POST", body: { platform: p, watch_id: w.id, listings: page.listings } });
       if (res.ok) found.push(...res.data.deals.map((d) => ({ ...d, site: p === "vinted" ? "Vinted" : "Depop", search: w.name })));

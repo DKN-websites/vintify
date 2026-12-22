@@ -70,11 +70,13 @@ async function showWatch(r) {
   if (!r) return;
   if (!r.ok) { $("watchOn").checked = false; $("watchInfo").textContent = r.error; return; }
   $("watchOn").checked = r.on;
+  $("watchEvery").value = String(r.every);
   const sites = r.sites.map((s) => (s === "vinted" ? "Vinted" : "Depop")).join(" and ");
   $("watchInfo").textContent = [
     r.state.error || (r.state.lastRun ? `Last checked ${ago(r.state.lastRun)}.` : ""),
     r.on ? `On for ${sites}, while Chrome is open.` : sites ? "Off." : "Off. Add your page first: open it and click the green Vintify button.",
   ].filter(Boolean).join(" ");
 }
-$("watchOn").addEventListener("change", async () => showWatch(await chrome.runtime.sendMessage({ type: "watchSet", on: $("watchOn").checked })));
+const saveWatch = async () => showWatch(await chrome.runtime.sendMessage({ type: "watchSet", on: $("watchOn").checked, every: Number($("watchEvery").value) }));
+["watchOn", "watchEvery"].forEach((id) => $(id).addEventListener("change", saveWatch));
 showWatch();

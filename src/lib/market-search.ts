@@ -2,6 +2,7 @@ import { demoAllowed } from "./mode";
 import { EbayApiError, ebayEnabled, ebaySearch, estimateResale } from "./pricing";
 import { score, type DealReason } from "./deals";
 import { buyerFee } from "./check";
+import { isMatch } from "./relevance";
 
 /**
  * Server-side marketplace search, so deal hunting works on a phone without the browser extension.
@@ -44,6 +45,7 @@ export interface MarketResult {
   worth: number | null;  // "Worth it" out of 10 (null when there's no resale value to compare with)
   fake: QuickFake;       // quick guess from price and wording; the full Fakeometer checks the photos
   from_extension?: boolean;
+  off_topic?: boolean;   // the site returned it, but it doesn't look like what was searched for
 }
 
 /** A free, instant fake-risk guess. Not a photo check: the Fakeometer button runs the real one. */
@@ -52,7 +54,7 @@ export interface QuickFake { level: "low" | "medium" | "high"; reason: string }
 export interface SourceStatus { site: MarketSite; ok: boolean; count: number; error?: string; off?: boolean; searchUrl: string }
 export interface MarketSearch { query: string; results: MarketResult[]; sources: SourceStatus[]; resale: { value: number; count: number }; demo: boolean }
 
-type Raw = Omit<MarketResult, "est_resale" | "est_profit" | "score" | "reasons" | "worth" | "fake" | "from_extension">;
+type Raw = Omit<MarketResult, "est_resale" | "est_profit" | "score" | "reasons" | "worth" | "fake" | "from_extension" | "off_topic">;
 
 const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const TIMEOUT = 9000;
@@ -240,6 +242,8 @@ export function worthOutOf10(score: number, profit: number, resale: number, fake
 export function scoreResult(r: Raw, resale: number, query: string): MarketResult {
   const cost = r.price + r.shipping + r.buyer_fee;
   const fake = quickFake(r, resale, query);
+  // Don't value socks as a hoodie: show it last, without a profit.
+  if (!isMatch(query, r.title, r.brand)) return { ...r, est_resale: 0, est_profit: 0, score: 0, reasons: [], worth: null, fake, off_topic: true };
   if (!resale) return { ...r, est_resale: 0, est_profit: 0, score: 0, reasons: [], worth: null, fake };
   const reasons: DealReason[] = [];
   const brand = words(query)[0];

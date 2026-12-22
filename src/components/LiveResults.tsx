@@ -20,6 +20,8 @@ const ago = (iso: string | null) => {
   return m < 60 ? `${Math.max(1, m)}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 
+const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4";
+
 /** Sites you hunt for deals on. Depop is for selling only. */
 const SEARCHED: MarketSite[] = ["ebay", "vinted"];
 
@@ -87,6 +89,7 @@ export function LiveResults({ q }: { q: string }) {
     if (sort === "new") return [...list].sort((a, b) => Date.parse(b.listed_at ?? "0") - Date.parse(a.listed_at ?? "0"));
     return list;
   }, [all, shown, sort]);
+  const main = results.filter((r) => !r.off_topic), others = results.filter((r) => r.off_topic);
 
   return (
     <section className="space-y-3">
@@ -180,7 +183,15 @@ export function LiveResults({ q }: { q: string }) {
       ) : error && !results.length ? (
         <div className="card p-5 text-sm text-red-600">{error}</div>
       ) : results.length ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{results.map((r) => <ResultCard key={r.id} r={r} />)}</div>
+        <>
+          {main.length > 0 ? <div className={GRID}>{main.map((r) => <ResultCard key={r.id} r={r} />)}</div> : <p className="text-sm text-zinc-600">Nothing matched “{q}” closely.</p>}
+          {others.length > 0 && (
+            <details className="pt-2" open={!main.length}>
+              <summary className="cursor-pointer text-sm font-medium text-zinc-700">{others.length} other result{others.length === 1 ? "" : "s"} that may not be “{q}”</summary>
+              <div className={`mt-3 ${GRID}`}>{others.map((r) => <ResultCard key={r.id} r={r} />)}</div>
+            </details>
+          )}
+        </>
       ) : data && !vinted.busy ? (
         <div className="card flex items-center gap-3 p-5 text-sm text-zinc-500"><Shirt className="h-4 w-4" /> No live listings found for “{q}”. Try fewer words.</div>
       ) : null}

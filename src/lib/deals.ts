@@ -4,6 +4,7 @@ import { me, uid } from "./context";
 import { demoAllowed } from "./mode";
 import { notify } from "./notify";
 import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pricing";
+import { isMatch } from "./relevance";
 import { SITE_NAME, scoreResult, searchSite, vintedDepopEnabled } from "./market-search";
 
 /**
@@ -16,12 +17,13 @@ import { SITE_NAME, scoreResult, searchSite, vintedDepopEnabled } from "./market
  * try them too, best effort.
  */
 
-export type DealReason = "underpriced" | "misspelt" | "poor_listing" | "new";
+export type DealReason = "underpriced" | "misspelt" | "poor_listing" | "new" | "price_drop";
 export interface Watch { id: string; name: string; query: string; max_price: number | null; min_profit: number; include_misspellings: number; created_at: string; last_scan_at: string | null }
 export interface Deal {
   id: string; watch_id: string | null; source: string; external_id: string; title: string; price: number; shipping: number;
   currency: string; url: string; image: string | null; est_resale: number; est_profit: number; score: number;
   reasons: DealReason[]; listed_at: string | null; found_at: string; status: "new" | "saved" | "dismissed" | "bought";
+  was_price: number | null;              // the price before it was reduced
 }
 
 /** Postage you pay to send it on, and selling fees, when you resell. Editable assumptions. */
@@ -113,17 +115,39 @@ function analyse(s: EbaySummary, brandWords: string[], viaTypo: boolean): DealRe
   return r;
 }
 
-export function insertDeal(d: Omit<Deal, "id" | "found_at" | "status">) {
+type NewDeal = Omit<Deal, "id" | "found_at" | "status" | "was_price">;
+
+/**
+ * Saves a deal. True when it's worth telling the user about: a listing they haven't seen, or one
+ * whose price has dropped by 10% or more (£1 at least) since they did. Deals they dismissed stay gone.
+ */
+export function insertDeal(d: NewDeal) {
+  const old = db.prepare("SELECT id, price, shipping, status, reasons FROM deals WHERE user_id = ? AND external_id = ?").get(uid(), d.external_id) as { id: string; price: number; shipping: number; status: Deal["status"]; reasons: string } | undefined;
+  if (old) {
+    if (old.status === "dismissed" || old.status === "bought") return false;
+    const drop = old.price - d.price;
+    if (drop < 1 || drop < old.price * 0.1) return false;
+    const reasons: DealReason[] = ["price_drop", ...d.reasons.filter((r) => r !== "new")];
+    db.prepare("UPDATE deals SET price = ?, shipping = ?, was_price = ?, est_resale = ?, est_profit = ?, score = ?, reasons = ?, found_at = datetime('now') WHERE id = ?")
+      .run(d.price, d.shipping, old.price, d.est_resale, d.est_profit, d.score, JSON.stringify(reasons), old.id);
+    return "drop" as const;
+  }
   const res = db.prepare(
     `INSERT OR IGNORE INTO deals (id, user_id, watch_id, source, external_id, title, price, shipping, currency, url, image, est_resale, est_profit, score, reasons, listed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(nanoid(10), uid(), d.watch_id, d.source, d.external_id, d.title, d.price, d.shipping, d.currency, d.url, d.image, d.est_resale, d.est_profit, d.score, JSON.stringify(d.reasons), d.listed_at);
-  return res.changes > 0;
+  return res.changes > 0 && ("new" as const);
 }
+
+/** One alert per deal, and another if its price drops later. */
+export const dealAlert = (kind: "new" | "drop", d: { external_id: string; price: number; est_profit: number; title: string }) => ({
+  title: `${kind === "drop" ? "Price drop, " : ""}£${d.est_profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`,
+  key: kind === "drop" ? `deal:${d.external_id}:${d.price}` : `deal:${d.external_id}`,
+});
 
 export async function scanWatch(w: Watch): Promise<{ found: number; notes: string[] }> {
   const notes: string[] = [];
-  const found: Omit<Deal, "id" | "found_at" | "status">[] = [];
+  const found: NewDeal[] = [];
 
   if (!ebayEnabled() && !demoAllowed()) {
     notes.push(me().is_admin
@@ -146,6 +170,7 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
           if (!s.price) continue;
           const price = parseFloat(s.price.value);
           const shipping = parseFloat(s.shippingOptions?.[0]?.shippingCost?.value ?? "0");
+          if (!isMatch(q, s.title)) continue; // a different kind of item
           const reasons = analyse(s, brandWords, typo);
           const { profit, score: sc } = score(price + shipping, est.value, reasons);
           if (profit < w.min_profit) continue;
@@ -162,7 +187,7 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
         for (const site of ["vinted"] as const) {
           try {
             for (const raw of await searchSite(site, w.query, maxPrice)) {
-              if (raw.price > maxPrice) continue;
+              if (raw.price > maxPrice || !isMatch(w.query, raw.title, raw.brand)) continue;
               const r = scoreResult(raw, est.value, w.query);
               if (r.est_profit < w.min_profit) continue;
               found.push({
@@ -180,12 +205,14 @@ export async function scanWatch(w: Watch): Promise<{ found: number; notes: strin
 
   let added = 0, alerted = 0;
   for (const d of found) {
-    if (insertDeal(d)) {
+    const kind = insertDeal(d);
+    if (kind) {
       added++;
       if (d.score >= 60) {
         alerted++;
         const site = SITE_NAME[d.source as keyof typeof SITE_NAME] ?? "eBay";
-        notify("deal", `£${d.est_profit.toFixed(0)} profit: ${d.title.slice(0, 60)}`, `£${(d.price + d.shipping).toFixed(2)} on ${site}, resells for about £${d.est_resale.toFixed(0)}. Found by “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.external_id)}`, `deal:${d.external_id}`);
+        const a = dealAlert(kind, d);
+        notify("deal", a.title, `£${(d.price + d.shipping).toFixed(2)} on ${site}, resells for about £${d.est_resale.toFixed(0)}. Found by “${w.name}”.`, `/deals?focus=${encodeURIComponent(d.external_id)}`, a.key);
       }
     }
   }
@@ -209,7 +236,7 @@ export async function scanAll() {
 }
 
 // ---------------- demo ----------------
-function demoDeals(w: Watch): Omit<Deal, "id" | "found_at" | "status">[] {
+function demoDeals(w: Watch): NewDeal[] {
   const base = 40 + (w.query.length % 5) * 8;
   const variants: [string, number, DealReason[]][] = [
     [`${w.query} - great condition`, 0.3, ["underpriced", "new"]],

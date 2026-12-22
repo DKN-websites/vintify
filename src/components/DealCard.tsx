@@ -7,6 +7,7 @@ export const REASON: Record<DealReason, { label: string; cls: string; help: stri
   underpriced: { label: "Underpriced", cls: "bg-brand-50 text-brand-700 ring-1 ring-brand-200", help: "Priced well below what it resells for" },
   misspelt: { label: "Misspelt brand", cls: "bg-violet-50 text-violet-700 ring-1 ring-violet-200", help: "Brand spelled wrong, so few buyers see it" },
   poor_listing: { label: "Weak listing", cls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200", help: "Few photos or a vague title; relist it better" },
+  price_drop: { label: "Price dropped", cls: "bg-red-50 text-red-700 ring-1 ring-red-200", help: "The seller lowered the price since Vintify first found it" },
   new: { label: "Just listed", cls: "bg-sky-50 text-sky-700 ring-1 ring-sky-200", help: "Listed in the last 24 hours" },
 };
 
@@ -42,7 +43,7 @@ export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) 
         <div className="line-clamp-2 min-h-10 text-sm font-medium text-ink">{d.title}</div>
         <div className="mt-2 flex flex-wrap gap-1">{d.reasons.map((r) => <span key={r} title={REASON[r].help} className={`badge ${REASON[r].cls}`}>{REASON[r].label}</span>)}</div>
         <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-zinc-50 p-3 text-center">
-          <div><div className="text-[11px] text-zinc-500">Buy</div><div className="text-sm font-semibold">£{cost.toFixed(2)}</div></div>
+          <div><div className="text-[11px] text-zinc-500">Buy</div><div className="text-sm font-semibold">£{cost.toFixed(2)}</div>{d.was_price != null && d.was_price > d.price && <div className="text-[11px] text-zinc-500">was <s>£{(d.was_price + d.shipping).toFixed(2)}</s></div>}</div>
           <div><div className="text-[11px] text-zinc-500">Resells</div><div className="text-sm font-semibold">£{d.est_resale.toFixed(0)}</div></div>
           <div><div className="text-[11px] text-zinc-500">Profit</div><div className="text-sm font-semibold text-brand-700">£{d.est_profit.toFixed(2)}</div></div>
         </div>
