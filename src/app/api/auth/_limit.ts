@@ -20,4 +20,6 @@ export function count(key: string, minutes: number) {
   else hits.set(key, { n: 1, until: now + minutes * 60_000 });
 }
 export const clear = (key: string) => hits.delete(key);
+/** Sign-ins sent without Cloudflare's answer (blocked by an ad blocker, say) that we'll still look at, for the whole site. */
+export const UNCHECKED = "login-unchecked", UNCHECKED_MAX = 20, UNCHECKED_MINUTES = 10;
 export const TOO_MANY = "Too many attempts. Try again in a few minutes.";
