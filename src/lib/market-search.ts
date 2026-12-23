@@ -1,3 +1,4 @@
+import { me } from "./context";
 import { demoAllowed } from "./mode";
 import { EbayApiError, ebayEnabled, ebaySearch, estimateResale } from "./pricing";
 import { score, type DealReason } from "./deals";
@@ -81,7 +82,7 @@ const blockedMsg = (site: string, status: number) =>
 async function searchEbay(q: string, max?: number | null): Promise<Raw[]> {
   if (!ebayEnabled()) {
     if (demoAllowed()) return demoResults(q);
-    throw new Blocked("eBay search isn't switched on yet: add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET.");
+    throw new Blocked(me().is_admin ? "eBay search isn't switched on yet: add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET in Railway." : "eBay search isn't switched on yet. You can open eBay yourself below.");
   }
   const items = await ebaySearch(q, { sort: "newlyListed", maxPrice: max ?? undefined, limit: 40 });
   return items.filter((s) => s.price).map((s) => ({

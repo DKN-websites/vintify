@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AlertTriangle, Check, Eye, ExternalLink, Heart, PartyPopper, Plus, RefreshCw, Send, Shirt, TrendingDown, TrendingUp } from "lucide-react";
 import { AlertsButton } from "@/components/AlertsButton";
+import { SoldForm } from "@/components/SoldForm";
 import { EmptyState, PageHeader } from "@/components/ui";
+import { jsonBody, send } from "@/lib/send";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import type { Board, BoardListing, BoardRow, Todo } from "@/lib/selling-board";
 import type { Trend } from "@/lib/listing-stats";
@@ -36,6 +38,7 @@ export default function SellingView({ board: b }: { board: Board }) {
   const [filter, setFilter] = useState<Platform | "all">("all");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [sold, setSold] = useState(false);
   const [allTodo, setAllTodo] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const [sort, setSort] = useState<Sort>("newest");
@@ -54,12 +57,11 @@ export default function SellingView({ board: b }: { board: Board }) {
 
   const act: Act = async (key, url, body) => {
     setBusy(key); setErr("");
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "That didn't work. Please try again.");
-      startRefresh(() => router.refresh());
-    } catch (e) { setErr((e as Error).message); }
-    finally { setBusy(""); }
+    const res = await send(url, jsonBody(body));
+    setBusy("");
+    if (!res.ok) return setErr(res.error);
+    if ("action" in body && body.action === "sold") setSold(true);
+    startRefresh(() => router.refresh());
   };
 
   return (
@@ -71,6 +73,7 @@ export default function SellingView({ board: b }: { board: Board }) {
         <Figure label="For sale" value={pounds(Math.round(b.asking))} hint={`${b.rows.length} item${b.rows.length === 1 ? "" : "s"}`} />
         <Figure label="Listings up" value={String(total)} hint={PLATFORMS.map((p) => `${b.live[p]} ${name(p)}`).join(", ")} />
       </dl>
+      {sold && <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm text-brand-800">Marked as sold. <Link href="/profit" className="font-medium underline">See your profit</Link></p>}
       {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
 
       <div className="grid gap-x-8 gap-y-8 xl:grid-cols-[minmax(0,1fr)_17rem]">
@@ -186,7 +189,7 @@ function TodoRow({ t, act, busy }: { t: Todo; act: Act; busy: boolean }) {
           </div>
         )}
       </div>
-      {selling && t.kind === "sold" && <SoldForm sites={[{ platform: t.platform, price: t.price }]} busy={busy} onCancel={() => setSelling(false)} onSave={(_p, price) => act(t.key, `/api/page-listings/${t.pageId}`, { action: "sold", price })} />}
+      {selling && t.kind === "sold" && <SoldForm sites={[{ platform: t.platform, price: t.price }]} busy={busy} onCancel={() => setSelling(false)} paid={t.paid} onSave={(_p, price, paid) => act(t.key, `/api/page-listings/${t.pageId}`, { action: "sold", price, paid })} />}
     </div>
   );
 }
@@ -205,9 +208,9 @@ function Row({ r, act, busy }: { r: BoardRow; act: Act; busy: boolean }) {
           {PLATFORMS.map((p) => { const l = r.listings.find((x) => x.platform === p); return l ? <Ticket key={p} l={l} /> : <li key={p} className="hidden h-[2.85rem] place-items-center rounded-[0.6rem] border border-dashed border-zinc-300 text-xs text-zinc-600 sm:grid">Not on {name(p)}</li>; })}
         </ul>
       </div>
-      {selling && <SoldForm sites={r.listings} busy={busy} onCancel={() => setSelling(false)} onSave={(platform, price) => r.itemId
-        ? act(r.key, `/api/items/${r.itemId}/platforms`, { platform, action: "sold", price })
-        : act(r.key, `/api/page-listings/${r.pageId}`, { action: "sold", price })} />}
+      {selling && <SoldForm sites={r.listings} busy={busy} onCancel={() => setSelling(false)} paid={r.paid} onSave={(platform, price, paid) => r.itemId
+        ? act(r.key, `/api/items/${r.itemId}/platforms`, { platform, action: "sold", price, paid })
+        : act(r.key, `/api/page-listings/${r.pageId}`, { action: "sold", price, paid })} />}
     </div>
   );
 }
@@ -246,27 +249,5 @@ function TrendText({ t }: { t: Trend }) {
     <span title={more} className={`inline-flex items-center gap-1 ${t.direction === "up" ? "font-medium text-brand-700" : t.direction === "down" ? "font-medium text-amber-800" : ""}`}>
       {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}+{n} {what}{n === 1 ? "" : "s"} in {t.hours >= 24 ? "a day" : `${t.hours}h`}{(t.direction === "up" || t.direction === "down") && `, was ${t.previous}`}<span className="sr-only">. {more}</span>
     </span>
-  );
-}
-
-/** Where it sold and for how much. Asked every time, because marking it sold also flags the other sites. */
-function SoldForm({ sites, busy, onSave, onCancel }: { sites: { platform: Platform; price: number | null }[]; busy: boolean; onSave: (p: Platform, price: number | null) => void; onCancel: () => void }) {
-  const [platform, setPlatform] = useState(sites[0].platform);
-  const [price, setPrice] = useState(sites[0].price ? String(sites[0].price) : "");
-  const value = price.trim() === "" ? null : Number(price.replace(",", "."));
-  const bad = value != null && !(value >= 0 && value < 100_000);
-  return (
-    <form className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-zinc-50 p-3" onSubmit={(e) => { e.preventDefault(); if (!bad) onSave(platform, value); }}>
-      {sites.length > 1 && (
-        <label className="block"><span className="label mb-1 block">Sold on</span>
-          <select className="input" value={platform} onChange={(e) => { const s = sites.find((x) => x.platform === e.target.value)!; setPlatform(s.platform); setPrice(s.price ? String(s.price) : ""); }}>
-            {sites.map((s) => <option key={s.platform} value={s.platform}>{name(s.platform)}</option>)}
-          </select>
-        </label>
-      )}
-      <label className="block"><span className="label mb-1 block">Sold for £</span><input className="input w-24" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={bad} /></label>
-      <button className="btn-primary" disabled={busy || bad}>Mark sold</button>
-      <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-    </form>
   );
 }

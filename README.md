@@ -74,6 +74,7 @@ The Search page (`/search`) searches **eBay from the server** and brings back **
   - **Weak listing**: fewer than 2 photos or a vague title, so you can relist it better
   - **Just listed**: in the last 24 hours
 - **Saved** (`/saved`): bookmark deals to decide on later, and mark ones you bought.
+- **Profit** (`/profit`, `src/lib/profit.ts`): free for everyone. What was paid, what it sold for, fees and profit by month and UK tax year, with a spreadsheet download. It gathers items and page listings marked as sold, deals marked as bought, and anything added by hand. Where no fee was typed in, the site's usual fee is used and the row says "about".
 - **Notifications** (`/notifications`, bell in the sidebar): deals scoring 60+, "sold on X, remove it from Y" alerts, and listings live for 14+ days that need a refresh. Each event notifies once.
 - **Scheduler**: starts with the server (`src/instrumentation.ts`). On serverless hosting, call `POST /api/jobs` from a cron instead and set `CRON_SECRET`.
 

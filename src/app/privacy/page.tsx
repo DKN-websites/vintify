@@ -6,12 +6,13 @@ export const dynamic = "force-dynamic"; // shows the details set in Railway
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy policy" updated="22 December 2026">
+    <LegalPage title="Privacy policy" updated="23 December 2026">
       <p>This policy explains what Vintify collects, why, and your rights under UK data protection law (UK GDPR). {traderName() ? <>Vintify is run by {traderName()}{traderAddress() && <>, {traderAddress()}</>}, who is responsible for your data.</> : "The owner of vintify.uk is responsible for your data."}</p>
       <h2>What we collect</h2>
       <ul>
         <li><b>Account:</b> your email address and a securely hashed password.</li>
         <li><b>Your items:</b> photos you upload, item details, prices and listings, and which marketplaces you list on. We remove hidden details, such as where a photo was taken, from photos you add.</li>
+        <li><b>Profit tracker:</b> what you tell us you paid, sold things for and spent on fees and postage.</li>
         <li><b>Fakeometer reports:</b> small copies of the photos you check, the listing&apos;s text and link, and the result, so you can open the report again.</li>
         <li><b>Searches and deals:</b> the searches you make or save, and the deals found for you.</li>
         <li><b>Security:</b> your internet address, held briefly to stop people guessing passwords and bots making accounts.</li>

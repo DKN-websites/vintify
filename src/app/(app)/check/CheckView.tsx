@@ -93,7 +93,7 @@ export default function CheckView() {
                 : <>eBay links are read automatically: photos, price and postage. For Vinted and Depop, add screenshots of the listing below.</>}
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs font-medium text-zinc-400"><span className="h-px flex-1 bg-zinc-200" />or add photos<span className="h-px flex-1 bg-zinc-200" /></div>
+          <div className="flex items-center gap-3 text-xs font-medium text-zinc-600"><span className="h-px flex-1 bg-zinc-200" />or add photos<span className="h-px flex-1 bg-zinc-200" /></div>
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}
@@ -122,7 +122,7 @@ export default function CheckView() {
             {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking…</> : <><ScanSearch className="h-4 w-4" /> Check it</>}
           </button>
           {error && <p className="text-sm text-red-600">{error}{upgrade && <a href="/billing" className="ml-1 font-semibold underline">See plans</a>}{useExt && <a href="/extension" className="ml-1 font-semibold underline">Get the extension</a>}</p>}
-          <p className="text-[11px] leading-relaxed text-zinc-400">Each check uses one of your plan&apos;s checks. Photos are checked and then discarded.</p>
+          <p className="text-xs leading-relaxed text-zinc-600">Each check uses one of your plan&apos;s checks. Vintify keeps small copies of the photos so you can open the report again. Delete the report and they go too.</p>
         </div>
       </form>
 

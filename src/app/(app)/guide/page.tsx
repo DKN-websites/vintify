@@ -29,12 +29,12 @@ export default async function Guide() {
       <section className="card p-5 sm:p-6">
         <ol className="space-y-6">
           {([
-            ["Take photos", <>Use daylight and a plain background. Take the front, the back, the brand label, the size label and any marks. Then go to <In href="/new">Add item</In>.{!plan.items && <> Adding items is part of <In href="/billing">Pro</In>. On Free you can search for things to sell and save the good ones.</>}</>],
+            ["Take photos", <>Use daylight and a plain background. Take the front, the back, the brand label, the size label and any marks. Then go to <In href="/new">Add item</In>.{!plan.items && <> Adding items is part of <In href="/billing">Pro</In>. On Free you can search for things to sell, save the good ones and track your profit.</>}</>],
             ["Check what Vintify wrote", <>It fills in the details, suggests a price and writes a listing for each site. Correct anything that&apos;s wrong, above all the brand, size and condition.</>],
             ["Put it up for sale", <>Open the item, choose Vinted, eBay or Depop, and follow the steps on that tab. For most first sales, Vinted is the simplest: sellers pay no fee, the buyer pays the postage and you get a label.</>],
             ["Tell Vintify it's up", <>Press <b>It&apos;s up for sale</b> on the item. That&apos;s how Vintify knows what to remind you about.</>],
             ["When it sells, post it", <>Put it in a clean bag or box and stick on the label from the site, or show the code at the drop-off point. Keep the receipt until the buyer has it.</>],
-            ["Take it down everywhere else", <>Press <b>It sold here</b>. Vintify lists the other places to remove it from under <In href="/selling">Selling</In>.</>],
+            ["Take it down everywhere else", <>Press <b>It sold here</b>. Vintify lists the other places to remove it from under <In href="/selling">Selling</In>. Add what you paid, and <In href="/profit">Profit</In> shows what you really made.</>],
           ] as [string, React.ReactNode][]).map(([t, body], i) => (
             <li key={t} className="flex gap-4">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-field text-sm font-semibold text-white">{i + 1}</span>

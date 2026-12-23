@@ -26,7 +26,7 @@ export const FREE: Plan = {
   searches: 5,
   watches: 3,
   scanMinutes: null,
-  features: ["5 searches a week for clothes to flip", "A deal score and expected profit on what you find", "Save the good ones for later"],
+  features: ["5 searches a week for clothes to flip", "A deal score and expected profit on what you find", "Save the good ones for later", "A profit tracker for everything you buy and sell"],
 };
 export const PRO: Plan = {
   id: "pro",

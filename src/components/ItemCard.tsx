@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import { PLATFORMS } from "@/lib/types";
-import { PAPER, STATUS_BADGE } from "./ui";
+import { PAPER, STATUS_BADGE, STATUS_LABEL } from "./ui";
 
 export function ItemCard({ item: i }: { item: Item }) {
   const p = i.photos[0];
@@ -14,7 +14,7 @@ export function ItemCard({ item: i }: { item: Item }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/api/files/${p.enhanced_file ?? p.original_file}`} alt="" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
         )}
-        <span className={`badge absolute top-3 left-3 capitalize ${STATUS_BADGE[i.status]}`}>{i.status}</span>
+        <span className={`badge absolute top-3 left-3 ${STATUS_BADGE[i.status]}`}>{STATUS_LABEL[i.status]}</span>
         {delist && <span className="badge absolute top-3 right-3 bg-[#dc2626] text-white">Take down</span>}
       </div>
       <div className="p-4">

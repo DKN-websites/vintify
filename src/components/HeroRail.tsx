@@ -10,6 +10,13 @@ const TICKETS = [
 ] as const;
 type Id = (typeof TICKETS)[number]["id"];
 
+/** While Pro is closed, the tickets show what the free profit tracker does instead. */
+const TRACKED = [
+  { id: "depop", label: "You paid", price: "£9" },
+  { id: "ebay", label: "It sold for", price: "£38" },
+  { id: "vinted", label: "You made", price: "£29" },
+] as const;
+
 /** The rest of the rail. Fewer show on narrow screens. */
 const LEFT: [GarmentKind, string][] = [["jeans", "hidden xl:block"], ["jacket", "hidden md:block"]];
 const RIGHT: [GarmentKind, string][] = [["jumper", "hidden lg:block"], ["rugby", "hidden xl:block"]];
@@ -18,7 +25,7 @@ const RIGHT: [GarmentKind, string][] = [["jumper", "hidden lg:block"], ["rugby",
  * The promise, shown working: one fleece, three price tickets. Press one to sell it there and the other
  * two tell you to take them down. It's an example; nothing is saved.
  */
-export function HeroRail() {
+export function HeroRail({ tracker = false }: { tracker?: boolean }) {
   const [sold, setSold] = useState<Id | null>(null);
   const soldOn = TICKETS.find((t) => t.id === sold)?.site;
   const others = TICKETS.filter((t) => t.id !== sold).map((t) => t.site).join(" and ");
@@ -35,7 +42,9 @@ export function HeroRail() {
             <svg viewBox="0 0 60 220" className="pointer-events-none absolute top-12 -left-9 h-[calc(100%-3rem)] w-12 overflow-visible" preserveAspectRatio="none" aria-hidden="true">
               <path d="M2 30Q30 10 56 32M2 30Q22 70 56 104M2 30Q10 120 56 178" fill="none" stroke="#fff" strokeOpacity=".75" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
             </svg>
-            {TICKETS.map((t) => {
+            {tracker ? TRACKED.map((t) => (
+              <span key={t.id} data-state={t.label === "You made" ? "sold" : "up"} className={`ticket ticket-${t.id}`}><span className="text-sm font-semibold">{t.label}</span><span className="font-display text-3xl font-extrabold tabular-nums sm:text-4xl">{t.price}</span></span>
+            )) : TICKETS.map((t) => {
               const state = !sold ? "up" : sold === t.id ? "sold" : "down";
               return (
                 <button key={t.id} type="button" onClick={() => setSold(t.id)} disabled={!!sold} data-state={state}
@@ -56,7 +65,7 @@ export function HeroRail() {
       </div>
 
       <div className="mx-auto flex min-h-14 max-w-2xl flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 pt-3 text-center text-[0.95rem] text-white">
-        <p aria-live="polite">{sold ? <><b>Sold on {soldOn}.</b> Vintify tells you to take it off {others}.</> : "Example item. Tap a ticket to see what happens when it sells."}</p>
+        <p aria-live="polite">{sold ? <><b>Sold on {soldOn}.</b> Vintify tells you to take it off {others}.</> : tracker ? "An example of the free profit tracker." : "Example item. Tap a ticket to see what happens when it sells."}</p>
         {sold && <button type="button" onClick={() => setSold(null)} className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4"><RotateCcw className="h-4 w-4" /> Put it back</button>}
       </div>
     </div>

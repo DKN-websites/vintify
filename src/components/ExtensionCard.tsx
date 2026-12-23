@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { jsonBody, send } from "@/lib/send";
 import { EXTENSION_FILE, EXTENSION_ZIP } from "@/lib/extension-version";
 import { Check, Copy, Download, KeyRound, Loader2, Puzzle } from "lucide-react";
 
@@ -8,19 +9,22 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
+  const [err, setErr] = useState("");
 
-  useEffect(() => { fetch("/api/extension-key").then((r) => r.json()).then(setInfo); }, []);
+  useEffect(() => { send("/api/extension-key").then((r) => (r.ok ? setInfo(r.data) : setErr(r.error))); }, []);
 
   async function create() {
     if (info?.exists && !confirm("Create a new key? The old one stops working, so you'll need to paste the new one into the extension.")) return;
     setBusy(true);
-    const j = await (await fetch("/api/extension-key", { method: "POST" })).json();
-    setKey(j.key); setInfo(j); setBusy(false);
+    const res = await send("/api/extension-key", jsonBody({}));
+    setBusy(false); setErr(res.error);
+    if (res.ok) { setKey(res.data.key); setInfo(res.data); }
   }
   async function revoke() {
     setBusy(true);
-    setInfo(await (await fetch("/api/extension-key", { method: "DELETE" })).json());
-    setKey(""); setBusy(false);
+    const res = await send("/api/extension-key", { method: "DELETE" });
+    setBusy(false); setErr(res.error);
+    if (res.ok) { setInfo(res.data); setKey(""); }
   }
   const copy = (what: string, text: string) => { navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 1500); };
   // Read the page's own address after mount so the server and browser render the same text.
@@ -65,7 +69,7 @@ export default function ExtensionCard({ appUrl }: { appUrl: string }) {
             </div>
           )}
           <p className="mt-1 text-xs text-zinc-500">
-            {key ? "Copy it now: it won't be shown again." : info?.exists ? `A key is active${info.created ? ` (made ${new Date(info.created).toLocaleDateString("en-GB")})` : ""}.` : "No key yet."}
+            {err ? <span role="alert" className="text-red-700">{err}</span> : key ? "Copy it now: it won't be shown again." : info?.exists ? `A key is active${info.created ? ` (made ${new Date(info.created).toLocaleDateString("en-GB")})` : ""}.` : "No key yet."}
           </p>
         </div>
       </div>

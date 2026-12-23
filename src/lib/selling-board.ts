@@ -7,6 +7,7 @@ import { idFromUrl, itemName, type ExtPlatform } from "./extension";
 import { getItem, listItems, setPlatformStatus, type Item } from "./items";
 import { allTrends, recordStats, type Trend } from "./listing-stats";
 import { notify } from "./notify";
+import { paidByRef, setMoney } from "./profit";
 import { PLATFORM_RULES } from "./platforms";
 import { BEST_TIMES, friendlyTime, goodTimeNow, listingHealth, nextBestTime, type HealthResult } from "./selling";
 import { PLATFORMS, type Platform } from "./types";
@@ -60,7 +61,8 @@ export function savePage(platform: ExtPlatform, profileUrl: string, entries: Pag
     const before = getSetting(`page_${platform}`);
     const first = before !== profile;
     // A different page: forget listings that only came from the old one.
-    if (first && before) db.prepare("DELETE FROM page_listings WHERE user_id = ? AND platform = ?").run(uid(), platform);
+    // Sales stay, because they're part of the seller's profit.
+    if (first && before) db.prepare("DELETE FROM page_listings WHERE user_id = ? AND platform = ? AND NOT (status = 'sold' AND ask = 0 AND sold_at IS NOT NULL)").run(uid(), platform);
     const old = new Map(pageRows(platform).map((r) => [r.external_id, r]));
     const items = listItems();
     const seen = new Set<string>();
@@ -110,7 +112,7 @@ export function savePage(platform: ExtPlatform, profileUrl: string, entries: Pag
       const newlySold = e.sold && (prev.status === "live" || (prev.status === "gone" && !!prev.ask));
       const status = e.sold ? (newlySold ? "sold" : prev.status) : "live";
       db.prepare("UPDATE page_listings SET title = ?, price = ?, url = ?, image = COALESCE(?, image), item_id = COALESCE(?, item_id), status = ?, ask = ?, pos = ?, views = COALESCE(?, views), likes = COALESCE(?, likes), last_seen = datetime('now'), sold_at = CASE WHEN ? = 'live' THEN NULL ELSE sold_at END WHERE id = ?")
-        .run(e.title, e.price || prev.price, e.url, e.image ?? null, item?.id ?? null, status, newlySold ? 1 : e.sold ? prev.ask : 0, pos, e.views ?? null, e.likes ?? null, status, prev.id);
+        .run(e.title, prev.status === "sold" && !prev.ask && e.sold ? prev.price : e.price || prev.price, e.url, e.image ?? null, item?.id ?? null, status, newlySold ? 1 : e.sold ? prev.ask : 0, pos, e.views ?? null, e.likes ?? null, status, prev.id);
       if (newlySold) ask({ id: prev.id, title: e.title, item_id: item?.id ?? prev.item_id }, "sold");
     });
 
@@ -135,12 +137,13 @@ export function savePage(platform: ExtPlatform, profileUrl: string, entries: Pag
 }
 
 /** The seller's answer about a listing from their page: it sold, or they took it down. */
-export async function answerPageListing(id: string, action: "sold" | "removed", price?: number | null) {
+export async function answerPageListing(id: string, action: "sold" | "removed", price?: number | null, paid?: number | null) {
   const r = db.prepare("SELECT * FROM page_listings WHERE id = ? AND user_id = ?").get(id, uid()) as PageRow | undefined;
   if (!r) return false;
   const item = r.item_id ? getItem(r.item_id) : null;
   const live = item?.platform_listings.some((p) => p.platform === r.platform && p.status === "live");
   if (action === "sold") {
+    if (paid != null) setMoney(item ? `item:${item.id}` : `page:${id}`, { paid });
     db.prepare("UPDATE page_listings SET status = 'sold', ask = 0, sold_at = datetime('now'), price = COALESCE(?, price) WHERE id = ?").run(price ?? null, id);
     if (item && live && item.status !== "sold") {
       setPlatformStatus(item.id, r.platform, "sold", null, null, price ?? (r.price || null));
@@ -155,10 +158,10 @@ export async function answerPageListing(id: string, action: "sold" | "removed", 
 
 // ---------------- the dashboard ----------------
 export interface BoardListing { platform: Platform; price: number | null; url: string | null; listedAt: string | null; views: number | null; likes: number | null; health: HealthResult | null; trend: Trend | null }
-export interface BoardRow { key: string; itemId: string | null; pageId: string | null; name: string; image: string | null; listings: BoardListing[] }
+export interface BoardRow { key: string; itemId: string | null; pageId: string | null; name: string; image: string | null; paid: number | null; listings: BoardListing[] }
 export type Todo =
   | { kind: "delist"; key: string; name: string; image: string | null; itemId: string; platform: Platform; soldOn: Platform | null; url: string | null }
-  | { kind: "sold"; key: string; name: string; image: string | null; pageId: string; platform: Platform; price: number; gone: boolean; url: string }
+  | { kind: "sold"; key: string; name: string; image: string | null; pageId: string; platform: Platform; price: number; paid: number | null; gone: boolean; url: string }
   | { kind: "repost"; key: string; name: string; image: string | null; itemId: string | null; pageId: string | null; platform: Platform; detail: string; url: string | null }
   | { kind: "post"; key: string; name: string; image: string | null; itemId: string };
 export interface Board {
@@ -175,13 +178,14 @@ const ukMonth = (s: string | Date) => new Intl.DateTimeFormat("en-GB", { timeZon
 export function getBoard(now = new Date()): Board {
   const items = listItems();
   const pages = pageRows();
+  const paid = paidByRef();
   const trends = allTrends(now.getTime());
   const trend = (p: Platform, id: string | null | undefined) => (id && trends.get(`${p}:${id}`)) || null;
   const rows: BoardRow[] = [], todo: Todo[] = [];
   const live: Record<Platform, number> = { vinted: 0, ebay: 0, depop: 0 };
   let asking = 0;
 
-  for (const r of pages) if (r.ask) todo.push({ kind: "sold", key: `s${r.id}`, name: r.title, image: r.image, pageId: r.id, platform: r.platform, price: r.price, gone: r.status === "gone", url: r.url });
+  for (const r of pages) if (r.ask) todo.push({ kind: "sold", key: `s${r.id}`, name: r.title, image: r.image, pageId: r.id, platform: r.platform, price: r.price, paid: paid.get(r.item_id ? `item:${r.item_id}` : `page:${r.id}`) ?? null, gone: r.status === "gone", url: r.url });
 
   const reposts: Todo[] = [], posts: Todo[] = [];
   for (const i of items) {
@@ -199,7 +203,7 @@ export function getBoard(now = new Date()): Board {
       return { platform: l.platform, price: onPage?.price || i.listings?.find((d) => d.platform === l.platform)?.price || i.pricing?.suggested_price || null, url: l.url, listedAt, views: l.views, likes: l.likes, health, trend: trend(l.platform, l.external_id ?? (l.url && l.platform !== "ebay" ? idFromUrl(l.platform, l.url) : null)) };
     });
     asking += Math.max(...listings.map((l) => l.price ?? 0));
-    rows.push({ key: i.id, itemId: i.id, pageId: null, name, image, listings });
+    rows.push({ key: i.id, itemId: i.id, pageId: null, name, image, paid: i.paid, listings });
   }
 
   const shown = new Set(rows.map((r) => r.itemId));
@@ -211,7 +215,7 @@ export function getBoard(now = new Date()): Board {
     asking += r.price;
     const health = r.listed_at ? listingHealth(r.listed_at, r.views, r.likes, now) : null;
     if (health?.level === "repost") reposts.push({ kind: "repost", key: `r${r.id}`, name: r.title, image: r.image, itemId: null, pageId: r.id, platform: r.platform, detail: health.detail, url: r.url });
-    rows.push({ key: r.id, itemId: null, pageId: r.id, name: r.title, image: r.image, listings: [{ platform: r.platform, price: r.price || null, url: r.url, listedAt: r.listed_at, views: r.views, likes: r.likes, health: health?.level === "check" ? null : health, trend: trend(r.platform, r.external_id) }] });
+    rows.push({ key: r.id, itemId: null, pageId: r.id, name: r.title, image: r.image, paid: paid.get(`page:${r.id}`) ?? null, listings: [{ platform: r.platform, price: r.price || null, url: r.url, listedAt: r.listed_at, views: r.views, likes: r.likes, health: health?.level === "check" ? null : health, trend: trend(r.platform, r.external_id) }] });
   }
 
   const month = ukMonth(now);

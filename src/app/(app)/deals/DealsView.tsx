@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Info, Loader2, Plus, Radar, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import type { Deal, DealReason, Watch } from "@/lib/deals";
 import { PLATFORM_RULES } from "@/lib/platforms";
+import { jsonBody, send } from "@/lib/send";
 import { DealCard, REASON } from "@/components/DealCard";
 import { EmptyState, PageHeader } from "@/components/ui";
 
@@ -24,15 +25,15 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
 
-  const reload = async () => setDeals(await (await fetch("/api/deals?status=active")).json());
+  const reload = async () => { const res = await send<Deal[]>("/api/deals?status=active"); if (res.ok) setDeals(res.data); };
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setBusy("add"); setMsg("");
-    const res = await fetch("/api/watches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-    const j = await res.json();
+    const res = await send("/api/watches", jsonBody(form), 120_000);
+    const j = res.data;
     setBusy(null);
-    if (!res.ok) return setMsg(j.error);
+    if (!res.ok) return setMsg(res.error);
     setWatches([j.watch, ...watches]);
     setForm({ ...form, query: "", max_price: "" });
     setMsg(`Saved “${j.watch.name}”. Found ${j.found} deal${j.found === 1 ? "" : "s"}.${j.notes?.length ? " " + j.notes.join(" ") : ""}`);
@@ -40,15 +41,18 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
   }
   async function scan(w: Watch) {
     setBusy(w.id); setMsg("");
-    const res = await fetch(`/api/watches/${w.id}`, { method: "POST" });
-    const j = await res.json();
+    const res = await send(`/api/watches/${w.id}`, { method: "POST" }, 120_000);
+    const j = res.data;
     setBusy(null);
-    setMsg(res.ok ? `“${w.name}”: ${j.found} new deal${j.found === 1 ? "" : "s"}.${j.notes?.length ? " " + j.notes.join(" ") : ""}` : j.error);
+    if (!res.ok) return setMsg(res.error);
+    setMsg(`“${w.name}”: ${j.found} new deal${j.found === 1 ? "" : "s"}.${j.notes?.length ? " " + j.notes.join(" ") : ""}`);
     setWatches(watches.map((x) => (x.id === w.id ? { ...x, last_scan_at: new Date().toISOString().slice(0, 19).replace("T", " ") } : x)));
     reload();
   }
   async function remove(w: Watch) {
-    await fetch(`/api/watches/${w.id}`, { method: "DELETE" });
+    if (!confirm(`Delete your search for “${w.name}”? The deals it found stay.`)) return;
+    const res = await send(`/api/watches/${w.id}`, { method: "DELETE" });
+    if (!res.ok) return setMsg(res.error);
     setWatches(watches.filter((x) => x.id !== w.id));
   }
 
@@ -102,7 +106,7 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                      <span className="text-zinc-400">Look yourself on</span>
+                      <span className="text-zinc-600">Look yourself on</span>
                       {(["vinted"] as const).map((p) => (
                         <a key={p} href={PLATFORM_RULES[p].searchUrl(w.query)} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{PLATFORM_RULES[p].name} ↗</a>
                       ))}
@@ -125,18 +129,18 @@ export default function DealsView({ initialWatches, initialDeals, live, auto, in
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {(["all", "underpriced", "price_drop", "misspelt", "poor_listing", "new"] as const).map((f) => (
-              <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${filter === f ? "bg-brand-600 text-white" : "bg-surface text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"}`}>
+              <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${filter === f ? "bg-field text-white" : "bg-surface text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"}`}>
                 {f === "all" ? `All deals · ${deals.filter((d) => d.status !== "dismissed").length}` : REASON[f].label}
               </button>
             ))}
             <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
               {watches.length > 1 && (
-                <select className="input h-9 flex-1 sm:w-auto sm:flex-none" value={watchFilter} onChange={(e) => setWatchFilter(e.target.value)}>
+                <select className="input h-9 flex-1 sm:w-auto sm:flex-none" aria-label="Show one search" value={watchFilter} onChange={(e) => setWatchFilter(e.target.value)}>
                   <option value="all">All searches</option>
                   {watches.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </select>
               )}
-              <select className="input h-9 flex-1 sm:w-auto sm:flex-none" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
+              <select className="input h-9 flex-1 sm:w-auto sm:flex-none" aria-label="Sort deals" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
                 {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
