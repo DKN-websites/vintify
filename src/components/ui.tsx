@@ -21,12 +21,12 @@ export const Notice = ({ children }: { children: React.ReactNode }) => <p role="
 export const PAPER: Record<Platform, string> = { vinted: "bg-vinted", ebay: "bg-ebay", depop: "bg-depop" };
 
 /** Key numbers in one panel, split by hairlines. Two across on phones, all in a row on wide screens. */
-export function Figures({ items }: { items: { label: string; value: string; hint?: string }[] }) {
+export function Figures({ items }: { items: { label: string; value: string; hint?: string; href?: string }[] }) {
   return (
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 lg:grid-cols-4">
       {items.map((f) => (
         <div key={f.label} className="min-w-0 bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
-          <dt className="text-xs text-zinc-600 sm:text-sm">{f.label}</dt>
+          <dt className="text-xs text-zinc-600 sm:text-sm">{f.href ? <Link href={f.href} className="underline underline-offset-2 hover:text-ink">{f.label}</Link> : f.label}</dt>
           <dd className="mt-0.5"><span className="block truncate text-xl font-semibold text-ink tabular-nums sm:text-2xl">{f.value}</span>{f.hint && <span className="block text-xs leading-snug text-zinc-600">{f.hint}</span>}</dd>
         </div>
       ))}
@@ -58,6 +58,9 @@ export function EmptyState({ icon: Icon, title, body, action }: { icon: LucideIc
     </div>
   );
 }
+
+/** What an item's state is called wherever it's shown. */
+export const STATUS_LABEL = { draft: "Not finished", ready: "Ready to post", listed: "For sale", sold: "Sold" };
 
 export const STATUS_BADGE: Record<string, string> = {
   draft: "bg-zinc-100 text-zinc-700",

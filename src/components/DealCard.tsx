@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Bookmark, BookmarkCheck, ExternalLink, Shirt, ShoppingBag, X } from "lucide-react";
 import type { Deal, DealReason } from "@/lib/deals";
+import { jsonBody, send } from "@/lib/send";
 
 export const REASON: Record<DealReason, { label: string; cls: string; help: string }> = {
   underpriced: { label: "Underpriced", cls: "bg-brand-50 text-brand-700 ring-1 ring-brand-200", help: "Priced well below what it resells for" },
@@ -19,13 +20,15 @@ function ago(iso: string | null) {
 
 export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) => void }) {
   const [d, setD] = useState(deal);
+  const [err, setErr] = useState("");
   const set = async (status: Deal["status"]) => {
-    const res = await fetch(`/api/deals/${d.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-    if (res.ok) { const n = await res.json(); setD(n); onChange?.(n); }
+    const res = await send<Deal>(`/api/deals/${d.id}`, jsonBody({ status }, "PATCH"));
+    setErr(res.error);
+    if (res.ok) { setD(res.data); onChange?.(res.data); }
   };
   if (d.status === "dismissed") return null;
   const cost = d.price + d.shipping;
-  const tone = d.score >= 75 ? "bg-brand-600 text-white" : d.score >= 55 ? "bg-brand-100 text-brand-800" : "bg-zinc-100 text-zinc-700";
+  const tone = d.score >= 75 ? "bg-field text-white" : d.score >= 55 ? "bg-brand-100 text-brand-800" : "bg-zinc-100 text-zinc-700";
 
   return (
     <div className="card flex flex-col overflow-hidden">
@@ -57,7 +60,8 @@ export function DealCard({ deal, onChange }: { deal: Deal; onChange?: (d: Deal) 
           {d.status !== "bought" && <button onClick={() => set("bought")} className="btn-ghost btn-sm w-8 px-0" title="I bought it" aria-label="I bought it"><ShoppingBag className="h-4 w-4" /></button>}
           <button onClick={() => set("dismissed")} className="btn-ghost btn-sm w-8 px-0" title="Not interested" aria-label="Not interested"><X className="h-4 w-4" /></button>
         </div>
-        {d.status === "bought" && <p className="mt-2 text-xs text-brand-700">Marked as bought. When it arrives, <a href="/new" className="underline">add it as an item</a> to sell it.</p>}
+        {d.status === "bought" && <p className="mt-2 text-xs text-brand-700">Added to <a href="/profit" className="font-medium underline">your Profit page</a> at £{cost.toFixed(2)}. Mark it as sold there when it goes.</p>}
+        {err && <p role="alert" className="mt-2 text-xs text-red-700">{err}</p>}
       </div>
     </div>
   );

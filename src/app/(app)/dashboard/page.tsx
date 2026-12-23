@@ -4,6 +4,7 @@ import { AlertTriangle, Bell, Check, ChevronRight, PartyPopper, Plus, Radar, Ref
 import { listItems } from "@/lib/items";
 import { listDeals, listWatches } from "@/lib/deals";
 import { listNotifications } from "@/lib/notify";
+import { listProfit } from "@/lib/profit";
 import { getBoard, type Todo } from "@/lib/selling-board";
 import { PLATFORM_RULES } from "@/lib/platforms";
 import { ItemCard } from "@/components/ItemCard";
@@ -15,10 +16,11 @@ export const metadata = { title: "Dashboard" };
 function DashboardInner({ canList }: { canList: boolean }) {
   const items = listItems();
   const unsold = items.filter((i) => i.status !== "sold");
-  const sold = items.filter((i) => i.status === "sold");
+  const sales = listProfit().filter((r) => r.sold);
+  const made = sales.reduce((s, r) => s + (r.profit ?? 0), 0);
+  const unknown = sales.filter((r) => r.paid == null).length;
   const live = items.filter((i) => i.status === "listed");
   const value = unsold.reduce((s, i) => s + (i.pricing?.suggested_price ?? 0), 0);
-  const revenue = sold.reduce((s, i) => s + (i.sold_price ?? i.pricing?.suggested_price ?? 0), 0);
   const deals = listDeals("new").slice(0, 3);
   const activeDeals = listDeals("active");
   const potential = activeDeals.reduce((s, d) => s + d.est_profit, 0);
@@ -39,16 +41,17 @@ function DashboardInner({ canList }: { canList: boolean }) {
           <h2 className="text-lg font-semibold">New here? Start with one of these</h2>
           <div className="mt-4 flex flex-wrap gap-3">
             {canList ? <Link href="/new" className="btn-ticket">Add something to sell</Link> : <Link href="/search" className="btn-ticket">Search for something to resell</Link>}
+            {!canList && <Link href="/profit" className="btn bg-white/15 text-white hover:bg-white/25">Track what you buy and sell</Link>}
             <Link href="/guide" className="btn bg-white/15 text-white hover:bg-white/25">How to sell your first item</Link>
           </div>
-          {!canList && <p className="mt-3 text-sm">You&apos;re on Free, which is for finding things to resell. <Link href="/billing" className="font-medium underline">Pro</Link> adds pricing and listing your own items.</p>}
+          {!canList && <p className="mt-3 text-sm">You&apos;re on Free, which is for finding things to resell and tracking your profit. <Link href="/billing" className="font-medium underline">Pro</Link> adds pricing and listing your own items.</p>}
         </section>
       )}
 
       <Figures items={[
         { label: "Stock value", value: `£${Math.round(value).toLocaleString("en-GB")}`, hint: `${plural(unsold.length, "unsold item")}, at suggested prices` },
         { label: "Items for sale", value: String(live.length), hint: `${plural(items.reduce((s, i) => s + i.platform_listings.filter((l) => l.status === "live").length, 0), "listing")} across all sites` },
-        { label: "Sold", value: `£${Math.round(revenue).toLocaleString("en-GB")}`, hint: plural(sold.length, "item") },
+        { label: "Profit so far", value: `${made < 0 ? "-" : ""}£${Math.abs(Math.round(made)).toLocaleString("en-GB")}`, hint: `${plural(sales.length, "sale")}${unknown ? `, ${unknown} not counted yet` : ""}`, href: "/profit" },
         { label: "Deal profit found", value: `£${Math.round(potential).toLocaleString("en-GB")}`, hint: `${plural(activeDeals.length, "open deal")}, ${plural(watches.length, "search", "searches")}` },
       ]} />
 
@@ -58,7 +61,7 @@ function DashboardInner({ canList }: { canList: boolean }) {
           {todo.length ? (
             <div className="card divide-y divide-zinc-200 overflow-hidden">{todo.slice(0, 4).map((t) => <TodoLink key={t.key} t={t} />)}</div>
           ) : (
-            <p className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-surface p-4 text-sm text-zinc-700"><Check className="h-4 w-4 shrink-0 text-brand-700" /> {items.length ? "All done. Anything that sells or needs a refresh shows up here." : "Nothing to do yet. Add an item to get started."}</p>
+            <p className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-surface p-4 text-sm text-zinc-700"><Check className="h-4 w-4 shrink-0 text-brand-700" /> {items.length ? "All done. Anything that sells or needs a refresh shows up here." : canList ? "Nothing to do yet. Add an item to get started." : "Nothing to do yet."}</p>
           )}
         </section>
         <section className="min-w-0 space-y-3">
@@ -74,14 +77,14 @@ function DashboardInner({ canList }: { canList: boolean }) {
         </section>
       </div>
 
-      <section className="min-w-0 space-y-3">
+      {(canList || items.length > 0) && <section className="min-w-0 space-y-3">
         <SectionHead title="Recent items" href="/inventory" link="Inventory" />
         {items.length ? (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{items.slice(0, 4).map((i) => <ItemCard key={i.id} item={i} />)}</div>
         ) : (
           <EmptyState icon={Shirt} title="Add your first item" body="Upload a few photos. Vintify works out what it is, prices it and writes listings for Vinted, eBay and Depop." action={<Link href="/new" className="btn-primary"><Plus className="h-4 w-4" /> Add item</Link>} />
         )}
-      </section>
+      </section>}
 
       <section className="min-w-0 space-y-3">
         <SectionHead title="Top new deals" href="/deals" link="All deals" />

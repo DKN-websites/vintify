@@ -5,11 +5,12 @@ import { AlertTriangle, Bookmark, BookmarkCheck, ExternalLink, Loader2, RefreshC
 import { REASON } from "./DealCard";
 import { EXTENSION_FILE, EXTENSION_VERSION, EXTENSION_ZIP, SEARCH_NEEDS } from "@/lib/extension-version";
 import { useVintedVisit, vintedUrl, vintedVisit } from "@/lib/extension-bridge";
+import { jsonBody, send } from "@/lib/send";
 import type { MarketResult, MarketSearch, MarketSite } from "@/lib/market-search";
 
 const SITE: Record<MarketSite, { name: string; cls: string }> = {
   ebay: { name: "eBay", cls: "bg-sky-600 text-white" },
-  vinted: { name: "Vinted", cls: "bg-teal-600 text-white" },
+  vinted: { name: "Vinted", cls: "bg-teal-700 text-white" },
   depop: { name: "Depop", cls: "bg-rose-600 text-white" },
 };
 type Sort = "score" | "price" | "new";
@@ -211,23 +212,22 @@ function ResultCard({ r }: { r: MarketResult }) {
   const [saved, setSaved] = useState(false);
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState("");
-  const tone = r.worth == null ? "" : r.worth >= 7 ? "bg-brand-600 text-white" : r.worth >= 4 ? "bg-amber-400 text-amber-950" : "bg-zinc-200 text-zinc-700";
+  const tone = r.worth == null ? "" : r.worth >= 7 ? "bg-field text-white" : r.worth >= 4 ? "bg-amber-400 text-amber-950" : "bg-zinc-200 text-zinc-700";
   const fakeTone = r.fake.level === "high" ? "bg-red-50 text-red-700 ring-1 ring-red-200" : r.fake.level === "medium" ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200" : "bg-zinc-50 text-zinc-600 ring-1 ring-zinc-200";
 
   async function save() {
-    const res = await fetch("/api/market-search/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
-    if (res.ok) setSaved(true); else setMsg("Couldn't save it.");
+    const res = await send("/api/market-search/save", jsonBody(r));
+    if (res.ok) setSaved(true); else setMsg(res.error);
   }
   async function fakeometer() {
     setChecking(true); setMsg("");
     const fd = new FormData();
     fd.append("url", r.url); fd.append("source", r.site); fd.append("price", String(r.price)); fd.append("postage", String(r.shipping)); fd.append("title", r.title);
     if (r.site !== "ebay" && r.image) fd.append("photo_url", r.image);
-    const res = await fetch("/api/check", { method: "POST", body: fd });
-    const j = await res.json().catch(() => ({}));
+    const res = await send("/api/check", { method: "POST", body: fd }, 300_000);
     setChecking(false);
-    if (res.ok && j.id) router.push(`/check/${j.id}`);
-    else setMsg(j.error ?? "The Fakeometer couldn't check this one.");
+    if (res.ok && res.data.id) router.push(`/check/${res.data.id}`);
+    else setMsg(res.error || "The Fakeometer couldn't check this one.");
   }
 
   return (
@@ -248,7 +248,7 @@ function ResultCard({ r }: { r: MarketResult }) {
         {(r.shipping > 0 || r.buyer_fee > 0) && <div className="-mt-1.5 text-[11px] text-zinc-500">£{cost(r).toFixed(2)} with {r.buyer_fee > 0 ? "buyer fee" : "postage"}</div>}
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-zinc-50 p-1.5 text-center">
           <div><div className="text-[10px] text-zinc-500">Worth it</div><div className="text-xs font-bold">{r.worth != null ? `${r.worth}/10` : "?"}</div></div>
-          <div><div className="text-[10px] text-zinc-500">Profit</div><div className={`text-xs font-bold ${r.est_profit > 0 ? "text-brand-700" : "text-zinc-400"}`}>{r.est_resale > 0 ? (r.est_profit > 0 ? `£${r.est_profit.toFixed(0)}` : "None") : "?"}</div></div>
+          <div><div className="text-[10px] text-zinc-500">Profit</div><div className={`text-xs font-bold ${r.est_profit > 0 ? "text-brand-700" : "text-zinc-600"}`}>{r.est_resale > 0 ? (r.est_profit > 0 ? `£${r.est_profit.toFixed(0)}` : "None") : "?"}</div></div>
         </div>
         <button type="button" onClick={fakeometer} disabled={checking || (r.site !== "ebay" && !r.image)} title={`${r.fake.reason} Tap to check the photos properly (uses one check).`}
           className={`rounded-md px-1.5 py-1 text-left text-[10px] font-medium ${fakeTone}`}>

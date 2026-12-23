@@ -16,6 +16,7 @@ export function ProOnly({ title, body }: { title: string; body: string }) {
         <Link href="/billing?plan=pro" className="btn-ticket mt-7 h-12 w-full px-6 text-base sm:w-auto">Get Pro for {gbp(PRO.pricePence)} a month</Link>
         <p className="mt-3 text-sm">Cancel any time.</p>
       </> : <p className="mt-7 rounded-xl bg-white/10 p-4">AI is unavailable right now, so new Pro sign-ups are paused. Pro is {gbp(PRO.pricePence)} a month when it&apos;s back.</p>}
+      <p className="mt-4 text-sm">On Free, you can still <Link href="/profit" className="font-medium underline">track what you buy, sell and make</Link>.</p>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { runCheck, saveCheck, type Source } from "@/lib/check";
 import { MAX_PHOTO_MB, readablePhotos, TOO_BIG, UNREADABLE, uploadTooBig } from "@/lib/photo";
 import { noneLeft, withCheck } from "@/lib/allowance";
 import { LinkError, fetchEbayListing, fetchListingPhotos, linkKind, resolveShortLink, type LinkedListing } from "@/lib/listing-link";
+import { findUrl } from "@/lib/url";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -19,7 +20,8 @@ export const POST = withUser(async (req: Request, _ctx, _user, plan) => {
   const form = await req.formData();
   const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 8);
   if (files.some((f) => f.size > MAX_PHOTO_MB * 1024 * 1024)) return NextResponse.json({ error: `Each photo must be under ${MAX_PHOTO_MB} MB.` }, { status: 400 });
-  const link = String(form.get("url") ?? "").trim();
+  const pasted = String(form.get("url") ?? "").trim();
+  const link = findUrl(pasted) ?? pasted; // a Share button's message has words around the link
   let source = String(form.get("source") ?? "vinted");
   let price = num(form.get("price")), postage = num(form.get("postage"));
   let images: Buffer[] = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));

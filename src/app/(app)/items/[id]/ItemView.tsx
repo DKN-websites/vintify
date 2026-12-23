@@ -3,12 +3,16 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/items";
 import { PLATFORM_RULES } from "@/lib/platforms";
-import { PAPER, STATUS_BADGE } from "@/components/ui";
+import { amount, SoldForm } from "@/components/SoldForm";
+import { PAPER, STATUS_BADGE, STATUS_LABEL } from "@/components/ui";
 import { jsonBody, send } from "@/lib/send";
 import SellHelper from "./SellHelper";
 import type { EbayStatus } from "../../settings/EbaySelling";
 import { CONDITIONS } from "@/lib/conditions";
 import { PLATFORMS, type Condition, type ItemAttributes, type ListingDraft, type Platform } from "@/lib/types";
+
+type StatusAction = "listed" | "sold" | "delisted" | "unsold";
+type StatusExtra = { url?: string; price?: number | null; paid?: number | null };
 
 /** Where a seller starts when they fill in the details themselves. */
 const BLANK: ItemAttributes = { brand: "", item_type: "", category: "", gender: "unisex", size: "", colour: "", material: "", condition: "very_good", flaws: [], style_keywords: [], era: "", model_name: "", search_query: "", confidence: 1 };
@@ -70,11 +74,11 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
   const save = (patch: Partial<Item>) => run("Saving…", () => call(`/api/items/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) })).catch(() => {});
   const saveDetails = (d: ItemAttributes) => save({ attributes: { ...d, search_query: d.search_query || [d.brand, d.model_name, d.item_type].filter(Boolean).join(" ") } });
   const writeMyself = () => void run("Setting up your listings…", () => call(`/api/items/${item.id}/listings`, { method: "POST", body: JSON.stringify({ platforms, manual: true }) })).catch(() => {});
-  const setStatus = (platform: Platform, action: "listed" | "sold" | "delisted", url?: string) =>
-    run("Updating…", () => call(`/api/items/${item.id}/platforms`, { method: "POST", body: JSON.stringify({ platform, action, url }) })).catch(() => {});
+  const setStatus = (platform: Platform, action: StatusAction, more?: StatusExtra) =>
+    run("Updating…", () => call(`/api/items/${item.id}/platforms`, { method: "POST", body: JSON.stringify({ platform, action, ...more }) })).then(() => true, () => false);
 
   async function remove() {
-    if (!confirm("Delete this item and its photos?")) return;
+    if (!confirm(item.status === "sold" ? "Delete this item and its photos? The sale stays on your Profit page." : "Delete this item and its photos?")) return;
     const res = await send(`/api/items/${item.id}`, { method: "DELETE" });
     if (!res.ok) return setError(res.error);
     router.push("/inventory");
@@ -86,7 +90,7 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold text-ink sm:text-[28px]">{a ? `${a.brand} ${a.model_name || ""} ${a.item_type}`.replace(/\s+/g, " ").trim() || "New item" : "New item"}</h1>
-        <span className={`badge capitalize ${STATUS_BADGE[item.status]}`}>{item.status}{item.sold_platform ? ` on ${PLATFORM_RULES[item.sold_platform].name}` : ""}</span>
+        <span className={`badge ${STATUS_BADGE[item.status]}`}>{STATUS_LABEL[item.status]}{item.sold_platform ? ` on ${PLATFORM_RULES[item.sold_platform].name}` : ""}</span>
         <button onClick={remove} className="btn-ghost btn-sm ml-auto hover:text-red-600">Delete item</button>
       </div>
 
@@ -118,6 +122,7 @@ export default function ItemView({ initial, auto, skipped = 0 }: { initial: Item
             <button className="btn-ghost" onClick={price} disabled={!!step || !a}>{item.pricing ? "Check again" : "Check prices"}</button>
           </div>
           <Pricing item={item} />
+          <Paid item={item} busy={!!step} onSave={(paid) => run("Saving…", () => call(`/api/items/${item.id}`, { method: "PATCH", body: JSON.stringify({ paid }) })).catch(() => {})} />
         </section>
       </div>
 
@@ -159,10 +164,10 @@ function Photos({ item }: { item: Item }) {
         </div>
       </div>
       <div className="flex gap-3 overflow-x-auto pb-2">
-        {item.photos.map((p) => {
+        {item.photos.map((p, i) => {
           const f = showOriginal || !p.enhanced_file ? p.original_file : p.enhanced_file;
           return (
-            <a key={p.id} href={`/api/files/${f}`} download className="shrink-0">
+            <a key={p.id} href={`/api/files/${f}`} download aria-label={`Save photo ${i + 1}`} className="shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/files/${f}`} alt="" className="h-48 w-48 rounded-xl bg-zinc-100 object-contain" />
             </a>
@@ -267,6 +272,29 @@ function Pricing({ item }: { item: Item }) {
   );
 }
 
+/** What the seller paid, and what that leaves at the suggested price. */
+function Paid({ item, busy, onSave }: { item: Item; busy: boolean; onSave: (paid: number | null) => void }) {
+  const saved = item.paid != null ? String(item.paid) : "";
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const value = amount(text);
+  const bad = Number.isNaN(value);
+  const price = item.pricing?.suggested_price;
+  return (
+    <form className="border-t border-zinc-200 pt-4" onSubmit={(e) => { e.preventDefault(); if (!bad) onSave(value); }}>
+      <div className="flex items-end gap-2">
+        <label className="block"><span className="label mb-1 block">What you paid for it, £</span><input className="input w-32" inputMode="decimal" placeholder="Optional" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={bad} /></label>
+        {value !== item.paid && <button className="btn-primary" disabled={busy || bad}>Save</button>}
+      </div>
+      <p className={`mt-1.5 text-xs ${bad ? "text-red-700" : "text-zinc-600"}`}>
+        {bad ? "Type an amount, like 12.50."
+          : item.status !== "sold" && item.paid != null && price ? <>Sell it on Vinted at £{price} and you&apos;d {price >= item.paid ? "make" : "lose"} about <b>£{Math.abs(price - item.paid).toFixed(2)}</b>.</>
+          : <>Vintify uses this to work out your real <a className="font-medium text-brand-700 underline" href="/profit">profit</a>.</>}
+      </p>
+    </form>
+  );
+}
+
 function Copy({ text }: { text: string }) {
   const [ok, setOk] = useState(false);
   return (
@@ -284,7 +312,7 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
   onItem: (i: Item) => void;
   onDirty: (d: boolean) => void;
   onSave: (l: ListingDraft[]) => void;
-  onStatus: (p: Platform, action: "listed" | "sold" | "delisted", url?: string) => void;
+  onStatus: (p: Platform, action: StatusAction, more?: StatusExtra) => Promise<boolean>;
   busy: boolean;
 }) {
   const [drafts, setDrafts] = useState(item.listings!);
@@ -294,6 +322,7 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const [tab, setTab] = useState<Platform>(drafts[0]?.platform ?? "vinted");
   const [url, setUrl] = useState("");
+  const [selling, setSelling] = useState(false);
   const l = drafts.find((d) => d.platform === tab) ?? drafts[0];
   if (!l) return null;
   const r = PLATFORM_RULES[l.platform];
@@ -308,7 +337,7 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
         {drafts.map((d) => {
           const s = item.platform_listings.find((x) => x.platform === d.platform)?.status;
           return (
-            <button key={d.platform} aria-pressed={tab === d.platform} onClick={() => setTab(d.platform)} className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${tab === d.platform ? `${PAPER[d.platform]} text-ticket-ink` : "text-zinc-700 hover:bg-zinc-100"}`}>
+            <button key={d.platform} aria-pressed={tab === d.platform} onClick={() => { setTab(d.platform); setSelling(false); }} className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${tab === d.platform ? `${PAPER[d.platform]} text-ticket-ink` : "text-zinc-700 hover:bg-zinc-100"}`}>
               {PLATFORM_RULES[d.platform].name}
               {s && <span className={`rounded-full px-1.5 text-xs font-normal ${s === "needs_delist" ? "bg-[#dc2626] text-white" : tab === d.platform ? "bg-black/10" : "bg-zinc-100"}`}>{s === "needs_delist" ? "take down" : s === "delisted" ? "removed" : pretty(s)}</span>}
             </button>
@@ -326,15 +355,15 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-3 lg:col-span-2">
           {r.titleMax > 0 && (
-            <label className="block space-y-1">
-              <span className="flex justify-between"><span className="label">Title</span><span className="flex gap-3 text-xs text-zinc-500">{l.title.length}/{r.titleMax}<Copy text={l.title} /></span></span>
-              <input className="input" maxLength={r.titleMax} value={l.title} onChange={(e) => update({ title: e.target.value })} />
-            </label>
+            <div className="space-y-1">
+              <span className="flex justify-between"><label className="label" htmlFor="listing-title">Title</label><span className="flex gap-3 text-xs text-zinc-500">{l.title.length}/{r.titleMax}<Copy text={l.title} /></span></span>
+              <input id="listing-title" className="input" maxLength={r.titleMax} value={l.title} onChange={(e) => update({ title: e.target.value })} />
+            </div>
           )}
-          <label className="block space-y-1">
-            <span className="flex justify-between"><span className="label">Description</span><span className="flex gap-3 text-xs text-zinc-500">{l.description.length}/{r.descriptionMax}<Copy text={l.description} /></span></span>
-            <textarea className="input font-mono text-xs" rows={12} maxLength={r.descriptionMax} value={l.description} onChange={(e) => update({ description: e.target.value })} />
-          </label>
+          <div className="space-y-1">
+            <span className="flex justify-between"><label className="label" htmlFor="listing-description">Description</label><span className="flex gap-3 text-xs text-zinc-500">{l.description.length}/{r.descriptionMax}<Copy text={l.description} /></span></span>
+            <textarea id="listing-description" className="input font-mono text-xs" rows={12} maxLength={r.descriptionMax} value={l.description} onChange={(e) => update({ description: e.target.value })} />
+          </div>
           {/_{2,}/.test(l.description) && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">Fill in the blanks marked __ before you post, or delete that line. Lay the item flat: “pit to pit” is straight across from armpit to armpit, and length is from the collar to the hem.</p>}
           {dirty && (
             <div className="flex flex-wrap items-center gap-3">
@@ -365,7 +394,7 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
 
       {l.platform === "ebay" && item.status !== "sold" && <EbayPublish item={item} dirty={dirty} onItem={onItem} />}
       {l.platform === "vinted" && item.status !== "sold" && <p className="text-xs text-zinc-600">Buying things to sell for a profit? Vinted wants you to use a Pro seller account. <a className="font-medium text-brand-700 underline" href="/guide#account">What that means</a></p>}
-      {item.status !== "sold" && <SellHelper item={item} listing={l} onItem={onItem} onRefreshed={() => onStatus(l.platform, "listed")} busy={busy} />}
+      {item.status !== "sold" && <SellHelper item={item} listing={l} onItem={onItem} onRefreshed={() => void onStatus(l.platform, "listed")} busy={busy} />}
 
       <div className="space-y-3 rounded-xl bg-zinc-50 p-4">
         {item.status !== "sold" && (
@@ -376,15 +405,19 @@ function Listings({ item, onSave, onStatus, onItem, onDirty, busy }: {
               : <>Then Vintify can remind you to take it down everywhere else when it sells, so you never sell it twice. To get the link, open your listing on {r.name}, tap <b>Share</b> and copy it.</>}</p>
           </div>
         )}
-        {item.status !== "sold" ? (
+        {item.status !== "sold" && selling && <SoldForm sites={[{ platform: l.platform, price: l.price > 0 ? l.price : null }]} paid={item.paid} busy={busy} onCancel={() => setSelling(false)} onSave={async (p, price, paid) => { if (await onStatus(p, "sold", { price, paid })) setSelling(false); }} />}
+        {item.status !== "sold" ? !selling && (
           <div className="flex flex-wrap items-center gap-2">
-            <input className="input max-w-xs" placeholder={`Paste the ${r.name} link (optional)`} value={url} onChange={(e) => setUrl(e.target.value)} />
-            <button className="btn-ghost" disabled={busy} onClick={() => { onStatus(l.platform, "listed", url || undefined); setUrl(""); }}>{pl?.status === "live" ? "Save new link" : "It's up for sale"}</button>
-            {pl?.status === "live" && <button className="btn-ghost border-violet-300 text-violet-700" disabled={busy} onClick={() => onStatus(l.platform, "sold")}>It sold here</button>}
+            <input className="input max-w-xs" aria-label={`Link to your ${r.name} listing`} placeholder={`Paste the ${r.name} link (optional)`} value={url} onChange={(e) => setUrl(e.target.value)} />
+            <button className="btn-ghost" disabled={busy} onClick={async () => { if (await onStatus(l.platform, "listed", { url })) setUrl(""); }}>{pl?.status === "live" ? "Save new link" : "It's up for sale"}</button>
+            {pl?.status === "live" && <button className="btn-ghost border-violet-300 text-violet-700" disabled={busy || selling} onClick={() => setSelling(true)}>It sold here</button>}
             {pl?.status === "live" && <button className="btn-ghost" disabled={busy} onClick={() => onStatus(l.platform, "delisted")}>I took it down</button>}
           </div>
         ) : (
-          <p className="text-sm text-violet-700">Sold on {item.sold_platform && PLATFORM_RULES[item.sold_platform].name}. You can&apos;t list it again, so it can&apos;t be sold twice.</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-violet-700">Sold on {item.sold_platform && PLATFORM_RULES[item.sold_platform].name}{item.sold_price != null && ` for £${item.sold_price.toFixed(2)}`}. <a className="font-medium underline" href="/profit">See your profit</a></p>
+            <button className="btn-ghost btn-sm" disabled={busy} onClick={() => { if (confirm("Put this back up for sale in Vintify? Use this if the buyer pulled out or you pressed sold by mistake.")) void onStatus(item.sold_platform ?? l.platform, "unsold"); }}>It didn&apos;t sell after all</button>
+          </div>
         )}
       </div>
     </div>

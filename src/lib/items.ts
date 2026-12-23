@@ -9,6 +9,7 @@ import { AI_CALLS_PER_ITEM, type Plan } from "./plans";
 import { enhancePhoto } from "./enhance";
 import { MAX_PHOTO_MB, toReadable, UNREADABLE } from "./photo";
 import { notify } from "./notify";
+import { keepSale } from "./profit";
 import { PLATFORM_RULES } from "./platforms";
 import type { ItemAttributes, ListingDraft, Platform, PricingResult } from "./types";
 
@@ -28,6 +29,7 @@ export interface Item {
   pricing: PricingResult | null;
   listings: ListingDraft[] | null;
   notes: string | null;
+  paid: number | null;            // what the seller paid for it, if they've said
   photos: Photo[];
   platform_listings: PlatformListing[];
 }
@@ -41,6 +43,7 @@ function hydrate(r: Row): Item {
     attributes: parse(r.attributes),
     pricing: parse(r.pricing),
     listings: parse(r.listings),
+    paid: (db.prepare("SELECT paid FROM money WHERE user_id = ? AND ref = ?").get(uid(), `item:${r.id}`) as { paid: number | null } | undefined)?.paid ?? null,
     photos: db.prepare("SELECT id, position, original_file, enhanced_file FROM photos WHERE item_id = ? ORDER BY position").all(r.id) as Photo[],
     platform_listings: db.prepare("SELECT platform, status, url, external_id, updated_at, listed_at, views, likes, stats_at FROM platform_listings WHERE item_id = ? ORDER BY platform").all(r.id) as PlatformListing[],
   };
@@ -124,6 +127,7 @@ export function refundAiCall(id: string) {
 export function deleteItem(id: string) {
   if (!getItem(id)) return;
   const photos = db.prepare("SELECT original_file, enhanced_file FROM photos WHERE item_id = ?").all(id) as Photo[];
+  keepSale(id);
   for (const p of photos) for (const f of [p.original_file, p.enhanced_file]) if (f) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
   db.prepare("DELETE FROM items WHERE id = ? AND user_id = ?").run(id, uid());
 }
@@ -170,3 +174,20 @@ export const setPlatformStatus = db.transaction(
     return getItem(id)!;
   }
 );
+
+/**
+ * Undoes "it sold", for a wrong tap or a buyer who pulled out. The site it sold on, and any still waiting to be taken
+ * down, count as up again. Ones already taken down stay down.
+ */
+export const undoSale = db.transaction((id: string) => {
+  const item = getItem(id);
+  if (!item) throw new Error("Item not found");
+  if (item.status !== "sold") return item;
+  db.prepare("UPDATE platform_listings SET status = 'live', updated_at = datetime('now') WHERE item_id = ? AND status IN ('sold', 'needs_delist')").run(id);
+  db.prepare("UPDATE page_listings SET status = 'live', ask = 0, sold_at = NULL WHERE item_id = ? AND user_id = ? AND status = 'sold'").run(id, uid());
+  db.prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(uid(), `delist:${id}`); // so the next sale warns again
+  db.prepare("UPDATE money SET costs = NULL WHERE user_id = ? AND ref = ?").run(uid(), `item:${id}`);
+  const live = db.prepare("SELECT COUNT(*) n FROM platform_listings WHERE item_id = ? AND status = 'live'").get(id) as { n: number };
+  db.prepare("UPDATE items SET status = ?, sold_platform = NULL, sold_at = NULL, sold_price = NULL WHERE id = ?").run(live.n > 0 ? "listed" : item.listings ? "ready" : "draft", id);
+  return getItem(id)!;
+});

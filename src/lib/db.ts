@@ -324,6 +324,27 @@ function migrate(db: Database.Database) {
     `);
     db.pragma("user_version = 6");
   }).immediate();
+  // v7: profit tracker. What the seller paid, and fees and postage, plus things they typed in themselves (see profit.ts).
+  db.transaction(() => {
+    const v = db.pragma("user_version", { simple: true }) as number;
+    if (v >= 7) return;
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS money (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        ref TEXT NOT NULL,                             -- item:<id> | page:<id> | own:<id> | deal:<id>
+        name TEXT,
+        paid REAL,
+        costs REAL,                                    -- fees and postage. NULL = use the site's usual fee
+        bought_at TEXT,                                -- YYYY-MM-DD
+        sold_price REAL,                               -- these three are only for own: and deal:
+        sold_on TEXT,                                  -- vinted | ebay | depop | other
+        sold_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (user_id, ref)
+      );
+    `);
+    db.pragma("user_version = 7");
+  }).immediate();
 }
 
 export const db = g.__vintifyDb ?? (g.__vintifyDb = open());

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertTriangle, Bell, BellRing, CheckCheck, PoundSterling, Clock, Radar, Settings2 } from "lucide-react";
 import type { Notification } from "@/lib/notify";
+import { send } from "@/lib/send";
 import { EmptyState, PageHeader, SEGMENTS, segment } from "@/components/ui";
 
 const ICON = { deal: { i: Radar, c: "bg-brand-50 text-brand-700" }, sale: { i: PoundSterling, c: "bg-violet-50 text-violet-700" }, delist: { i: AlertTriangle, c: "bg-red-50 text-red-700" }, stale: { i: Clock, c: "bg-amber-50 text-amber-700" }, reminder: { i: BellRing, c: "bg-sky-50 text-sky-700" }, system: { i: Settings2, c: "bg-zinc-100 text-zinc-600" } };
@@ -18,22 +19,26 @@ export default function NotificationsView({ initial }: { initial: Notification[]
   const router = useRouter();
   const [items, setItems] = useState(initial);
   const [tab, setTab] = useState<"all" | "unread">("all");
+  const [err, setErr] = useState("");
   const unread = items.filter((n) => !n.read_at).length;
   const shown = tab === "unread" ? items.filter((n) => !n.read_at) : items;
 
   async function readAll() {
-    await fetch("/api/notifications", { method: "POST" });
+    const res = await send("/api/notifications", { method: "POST" });
+    if (!res.ok) return setErr(res.error);
+    setErr("");
     setItems(items.map((n) => ({ ...n, read_at: n.read_at ?? "now" })));
     router.refresh();
   }
   function open(n: Notification) {
-    if (!n.read_at) fetch(`/api/notifications/${n.id}`, { method: "PATCH" });
+    if (!n.read_at) void send(`/api/notifications/${n.id}`, { method: "PATCH" });
     setItems(items.map((x) => (x.id === n.id ? { ...x, read_at: "now" } : x)));
   }
 
   return (
     <div className="space-y-6">
       <PageHeader title="Notifications" subtitle="New deals, sales, and reminders to take things down or freshen them up." actions={unread > 0 && <button onClick={readAll} className="btn-ghost"><CheckCheck className="h-4 w-4" /> Mark all read</button>} />
+      {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
       <div className={SEGMENTS}>
         {(["all", "unread"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={`capitalize ${segment(tab === t)}`}>{t}{t === "unread" && unread ? ` ${unread}` : ""}</button>

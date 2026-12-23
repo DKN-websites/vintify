@@ -3,11 +3,11 @@ import Link from "next/link";
 import { Plus, Shirt } from "lucide-react";
 import { listItems } from "@/lib/items";
 import { ItemCard } from "@/components/ItemCard";
-import { EmptyState, PageHeader, SEGMENTS, segment } from "@/components/ui";
+import { EmptyState, PageHeader, SEGMENTS, STATUS_LABEL, segment } from "@/components/ui";
 
 export const metadata = { title: "Inventory" };
 const FILTERS = ["all", "draft", "ready", "listed", "sold"] as const;
-const LABEL = { all: "All", draft: "Not finished", ready: "Ready to post", listed: "For sale", sold: "Sold" };
+const LABEL = { all: "All", ...STATUS_LABEL };
 
 async function InventoryInner({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const status = (await searchParams).status ?? "all";

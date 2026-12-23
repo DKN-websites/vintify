@@ -3,6 +3,8 @@ import { db } from "./db";
 import { me, uid } from "./context";
 import { demoAllowed } from "./mode";
 import { notify } from "./notify";
+import { deleteEntry, setMoney } from "./profit";
+import { ukDate } from "./profit-dates";
 import { ebayEnabled, ebaySearch, estimateResale, type EbaySummary } from "./pricing";
 import { isMatch } from "./relevance";
 import { SITE_NAME, scoreResult, searchSite, vintedDepopEnabled } from "./market-search";
@@ -57,7 +59,12 @@ export function listDeals(status?: Deal["status"] | "active"): Deal[] {
 export function setDealStatus(id: string, status: Deal["status"]) {
   db.prepare("UPDATE deals SET status = ? WHERE id = ? AND user_id = ?").run(status, id, uid());
   const r = db.prepare("SELECT * FROM deals WHERE id = ? AND user_id = ?").get(id, uid()) as DealRow | undefined;
-  return r ? hydrate(r) : null;
+  if (!r) return null;
+  // What they paid goes straight on the Profit page. It comes off again if they change their mind before selling it.
+  const kept = db.prepare("SELECT sold_price FROM money WHERE user_id = ? AND ref = ?").get(uid(), `deal:${id}`) as { sold_price: number | null } | undefined;
+  if (status === "bought" && !kept) setMoney(`deal:${id}`, { name: r.title, paid: +(r.price + r.shipping).toFixed(2), bought_at: ukDate(new Date()) });
+  else if (status !== "bought" && kept && kept.sold_price == null) deleteEntry(`deal:${id}`);
+  return hydrate(r);
 }
 
 // ---------------- misspellings ----------------

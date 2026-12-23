@@ -51,7 +51,7 @@ export function AuthForm({ mode, siteKey }: { mode: "login" | "signup"; siteKey:
         {signup ? <>Already have an account? <Link className="font-medium text-brand-700 hover:underline" href={`/login${q}`}>Sign in</Link></>
           : <>New to Vintify? <Link className="font-medium text-brand-700 hover:underline" href={`/signup${q}`}>Create an account</Link></>}
       </p>
-      {signup && <p className="text-center text-xs text-zinc-400">By signing up you agree to the <Link href="/terms" className="underline">terms</Link> and <Link href="/privacy" className="underline">privacy policy</Link>.</p>}
+      {signup && <p className="text-center text-xs text-zinc-600">By signing up you agree to the <Link href="/terms" className="underline">terms</Link> and <Link href="/privacy" className="underline">privacy policy</Link>.</p>}
     </form>
   );
 }
